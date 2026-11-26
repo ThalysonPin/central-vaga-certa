@@ -189,3 +189,39 @@ export async function generateOpenAIImage(card, brandName) {
   if (!b64) throw new AIError("A OpenAI não retornou imagem.");
   return Buffer.from(b64, "base64");
 }
+
+/**
+ * Melhora a qualidade de uma imagem com a OpenAI (edição com alta fidelidade).
+ * Pode alterar pequenos detalhes: o administrador deve conferir o texto antes de publicar.
+ */
+export async function enhanceOpenAIImage(buffer) {
+  const apiKey = getSetting("openai_api_key");
+  if (!apiKey) throw new AIError("Configure a chave da OpenAI em Configurações para usar este recurso.", 400);
+
+  const form = new FormData();
+  form.append("model", "gpt-image-1");
+  form.append("image", new Blob([buffer], { type: "image/jpeg" }), "vaga.jpg");
+  form.append(
+    "prompt",
+    "Restore and upscale this job vacancy announcement image. Remove blur, noise and JPEG compression artifacts " +
+      "and make all text crisp and sharp. Keep EXACTLY the same layout, colors, logos and every word, number, " +
+      "phone, e-mail and link unchanged. Do not add, remove or translate any text."
+  );
+  form.append("input_fidelity", "high");
+  form.append("quality", "high");
+  form.append("size", "auto");
+
+  const res = await fetch("https://api.openai.com/v1/images/edits", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+    signal: AbortSignal.timeout(240_000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new AIError(`OpenAI respondeu ${res.status}: ${data?.error?.message || res.statusText}`, res.status === 401 ? 400 : 502);
+  }
+  const b64 = data?.data?.[0]?.b64_json;
+  if (!b64) throw new AIError("A OpenAI não retornou imagem.");
+  return Buffer.from(b64, "base64");
+}

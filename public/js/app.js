@@ -28,6 +28,11 @@ const ICONS = {
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   zap: '<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
+  wand: '<path d="M15 4V2M15 10V8M11 6H9M21 6h-2M18.4 3.6L17 5M18.4 8.4L17 7M3 21l12-12"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  external: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14L21 3"/>',
+  checkCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
 };
 const icon = (name) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
@@ -155,6 +160,7 @@ const state = { admin: null, settings: null };
 const ROUTES = {
   painel: { title: "Painel", icon: "home", render: renderDashboard },
   vagas: { title: "Biblioteca de vagas", icon: "library", render: renderLibrary },
+  instagram: { title: "Instagram", icon: "instagram", render: renderInstagram },
   agendamentos: { title: "Agendamentos", icon: "clock", render: renderScheduled },
   historico: { title: "Histórico de envios", icon: "history", render: renderHistory },
   grupos: { title: "Grupos do WhatsApp", icon: "groups", render: renderGroups },
@@ -223,7 +229,7 @@ function renderShell() {
         <a class="logo" href="#/painel">${LOGO}<div><strong>Central Vaga Certa</strong><span>Vagas no WhatsApp</span></div></a>
         <nav class="nav">
           ${Object.entries(ROUTES)
-            .map(([k, r]) => `<a href="#/${k}" class="${k === route ? "active" : ""}">${icon(r.icon)}${esc(r.title)}</a>`)
+            .map(([k, r]) => `<a href="#/${k}" class="${k === route ? "active" : ""}">${icon(r.icon)}<span>${esc(r.title)}</span>${k === "vagas" ? '<span class="nav-badge hidden" id="review-badge" title="Vagas aguardando revisão"></span>' : ""}</a>`)
             .join("")}
         </nav>
         <div class="sidebar-foot">
@@ -255,6 +261,7 @@ function renderShell() {
   $(".sidebar").addEventListener("click", (e) => e.target.closest("a") && $(".shell").classList.remove("nav-open"));
   $("#new-job").onclick = () => openJobEditor(null);
   refreshStatus();
+  refreshReviewBadge();
   Promise.resolve(ROUTES[route].render($("#view"))).catch((err) => {
     $("#view").innerHTML = `<div class="card empty"><h3>Não foi possível carregar</h3><p>${esc(err.message)}</p></div>`;
   });
@@ -270,6 +277,20 @@ async function refreshStatus() {
     pill.title = s.error || "";
   } catch {
     /* ignorado */
+  }
+}
+
+async function refreshReviewBadge() {
+  try {
+    const counts = await api("/jobs/counts");
+    const badge = $("#review-badge");
+    if (badge) {
+      badge.textContent = counts.review;
+      badge.classList.toggle("hidden", !counts.review);
+    }
+    return counts;
+  } catch {
+    return null;
   }
 }
 
@@ -289,6 +310,7 @@ async function renderDashboard(view) {
       <div class="card stat"><div class="num">${stats.sentWeek}</div><div class="lbl">Enviadas nos últimos 7 dias</div></div>
       <div class="card stat"><div class="num">${stats.groups}</div><div class="lbl">Grupos ativos para envio</div></div>
     </div>
+    ${stats.review ? `<div class="card card-pad review-callout" style="margin-bottom:20px"><div class="row"><span>${icon("instagram")}</span><div style="flex:1"><strong>${stats.review} vaga(s) do Instagram aguardando revisão.</strong> Revise e aprove antes de publicar.</div><a class="btn sm" href="#/vagas" data-tab-review>Revisar agora</a></div></div>` : ""}
     ${stats.failedWeek ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fecaca;background:var(--danger-50)"><strong style="color:var(--danger)">${stats.failedWeek} publicação(ões) com falha</strong> nos últimos 7 dias. <a href="#/historico">Ver histórico</a></div>` : ""}
     ${!stats.groups ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Nenhum grupo ativo.</strong> Configure a Evolution API e ative os grupos onde as vagas serão publicadas. <a href="#/grupos">Ir para grupos</a></div>` : ""}
     <div class="grid-2" style="align-items:start;gap:20px">
@@ -315,17 +337,23 @@ async function renderDashboard(view) {
       </section>
     </div>`;
   $$("[data-publish]", view).forEach((b) => (b.onclick = () => openPublish({ jobId: Number(b.dataset.publish) })));
+  $("[data-tab-review]", view)?.addEventListener("click", () => (libraryState.tab = "review"));
 }
 
 // ------------------------------------------------------------------ biblioteca
-const libraryState = { tab: "active", q: "" };
+const libraryState = { tab: null, q: "" };
 
 async function renderLibrary(view) {
+  const counts = (await refreshReviewBadge()) || { review: 0, active: 0, archived: 0 };
+  if (!libraryState.tab) libraryState.tab = counts.review ? "review" : "active";
+  const tab = (key, label) =>
+    `<button data-tab="${key}" class="${libraryState.tab === key ? "active" : ""}">${label}${counts[key] ? ` <span class="tab-count ${key === "review" ? "warn" : ""}">${counts[key]}</span>` : ""}</button>`;
   view.innerHTML = `
     <div class="toolbar">
       <div class="tabs">
-        <button data-tab="active" class="${libraryState.tab === "active" ? "active" : ""}">Ativas</button>
-        <button data-tab="archived" class="${libraryState.tab === "archived" ? "active" : ""}">Arquivadas</button>
+        ${tab("review", "Para revisar")}
+        ${tab("active", "Ativas")}
+        ${tab("archived", "Arquivadas")}
       </div>
       <input type="search" id="q" placeholder="Buscar por cargo, empresa, cidade…" value="${esc(libraryState.q)}">
     </div>
@@ -350,6 +378,12 @@ async function renderLibrary(view) {
     const jobs = await api(`/jobs?${params}`);
     const box = $("#jobs", view);
     if (!box) return;
+    if (!jobs.length && libraryState.tab === "review") {
+      box.innerHTML = `<div class="card empty">${icon("checkCircle")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : "Nada para revisar"}</h3>
+        <p>As vagas importadas do feed do Instagram aparecem aqui para você revisar antes de publicar.</p>
+        <a class="btn secondary" href="#/instagram">${icon("instagram")}Perfis do Instagram</a></div>`;
+      return;
+    }
     if (!jobs.length) {
       box.innerHTML = `<div class="card empty">${icon("library")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : libraryState.tab === "archived" ? "Nenhuma vaga arquivada" : "Sua biblioteca está vazia"}</h3>
         <p>${libraryState.tab === "active" && !libraryState.q ? "Cadastre uma vaga com imagem e/ou texto. A IA completa o que faltar." : ""}</p>
@@ -364,11 +398,25 @@ async function renderLibrary(view) {
   async function jobAction(action, id, btn) {
     if (action === "publish") return openPublish({ jobId: id });
     if (action === "edit") return openJobEditor(id);
+    if (action === "approve") {
+      return withBusy(btn, async () => {
+        await api(`/jobs/${id}/approve`, { method: "POST" });
+        toast("Vaga aprovada e disponível para publicar.", "success");
+        renderLibrary(view);
+      });
+    }
+    if (action === "discard") {
+      return withBusy(btn, async () => {
+        await api(`/jobs/${id}/archive`, { method: "POST", body: { archived: true } });
+        toast("Vaga descartada (movida para Arquivadas).", "success");
+        renderLibrary(view);
+      });
+    }
     if (action === "archive" || action === "unarchive") {
       await withBusy(btn, async () => {
         await api(`/jobs/${id}/archive`, { method: "POST", body: { archived: action === "archive" } });
         toast(action === "archive" ? "Vaga arquivada." : "Vaga restaurada.", "success");
-        loadJobs();
+        renderLibrary(view);
       });
     }
     if (action === "delete") {
@@ -394,18 +442,29 @@ function jobCard(j) {
   if (!j.image) badges.push(`<span class="badge warn">Sem imagem</span>`);
   if (!j.text) badges.push(`<span class="badge warn">Sem texto</span>`);
   const archived = j.status === "archived";
+  const review = j.status === "review";
+  if (review) badges.unshift(`<span class="badge warn">Aguardando revisão</span>`);
+  if (j.duplicate_of && review) badges.unshift(`<span class="badge danger" title="Imagem muito parecida com: ${esc(j.duplicate_title || "vaga removida")}">Possível duplicata de #${j.duplicate_of}</span>`);
+  const source = j.source === "instagram"
+    ? `<a class="source-tag" href="${esc(j.source_url || `https://instagram.com/${j.source_username}`)}" target="_blank" rel="noopener" title="Ver publicação original">${icon("instagram")}@${esc(j.source_username)}${j.source_posted_at ? ` · ${esc(fmtDate(j.source_posted_at))}` : ""}</a>`
+    : "";
   return `
     <article class="card job">
       <div class="job-thumb" data-action="edit" data-id="${j.id}">
         ${j.image ? `<img src="${imgUrl(j.image)}" alt="" loading="lazy">` : `<div class="noimg">${waFormat(j.text.slice(0, 400))}</div>`}
       </div>
       <div class="job-body">
+        ${source}
         <h3>${esc(j.title)}</h3>
         <div class="job-meta">${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa/local não informados")}</div>
         <div class="job-badges">${badges.join("")}</div>
       </div>
       <div class="job-actions">
-        ${archived
+        ${review
+          ? `<button class="btn sm" data-action="edit" data-id="${j.id}">${icon("edit")}Revisar</button>
+             <button class="btn secondary sm" data-action="approve" data-id="${j.id}" title="Aprovar sem editar">${icon("check")}</button>
+             <button class="btn danger sm" data-action="discard" data-id="${j.id}" title="Descartar">${icon("x")}</button>`
+          : archived
           ? `<button class="btn secondary sm" data-action="unarchive" data-id="${j.id}">${icon("refresh")}Restaurar</button>
              <button class="btn danger sm" data-action="delete" data-id="${j.id}" title="Excluir">${icon("trash")}</button>`
           : `<button class="btn sm" data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>
@@ -434,12 +493,21 @@ async function openJobEditor(id) {
   }
   const settings = await loadSettings().catch(() => null);
   const draft = { ...job };
+  const imageHistory = [];
+  const isReview = job.status === "review";
+  const fromInstagram = job.source === "instagram";
   const defaultProvider = settings?.image_provider?.value || "card";
   const hasOpenAI = settings?.openai_api_key?.isSet;
 
   const m = openModal(`
     <div class="modal-head"><h2>${id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
     <div class="modal-body">
+      ${fromInstagram ? `<div class="source-banner">
+        ${icon("instagram")}<div style="flex:1">Importada do feed de <strong>@${esc(job.source_username)}</strong>${job.source_posted_at ? `, publicada em ${esc(fmtDate(job.source_posted_at))}` : ""}.
+        ${isReview ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}</div>
+        ${job.source_url ? `<a class="btn secondary sm" href="${esc(job.source_url)}" target="_blank" rel="noopener">${icon("external")}Ver original</a>` : ""}
+      </div>` : ""}
+      ${isReview && job.duplicate_of ? `<div class="dup-banner">A imagem é muito parecida com a vaga <strong>#${job.duplicate_of}${job.duplicate_title ? ` — ${esc(job.duplicate_title)}` : ""}</strong>. Se for a mesma vaga, clique em <strong>Descartar</strong>. ${job.duplicate_title ? `<button type="button" class="link-btn" id="open-dup">Abrir a outra vaga</button>` : ""}</div>` : ""}
       <div class="editor">
         <div>
           <div class="label" style="margin-bottom:6px">Imagem da vaga</div>
@@ -448,6 +516,19 @@ async function openJobEditor(id) {
           <div class="image-actions">
             <button class="btn secondary sm" id="pick">${icon("upload")}Enviar imagem</button>
             <button class="btn danger sm hidden" id="rm-img">${icon("trash")}Remover</button>
+            <button class="btn ghost sm hidden" id="undo-img" title="Voltar para a imagem anterior">${icon("undo")}Desfazer</button>
+          </div>
+          <div class="enh-box hidden" id="enh-box">
+            <div class="label" style="margin-bottom:4px">${icon("wand").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Melhorar qualidade</div>
+            <div class="small muted" style="margin-bottom:10px">Para imagens borradas ou pequenas, como as do feed do Instagram.</div>
+            <div class="row">
+              <select id="enh-mode" style="flex:1">
+                <option value="local">Nitidez e ampliação (rápido, mantém o conteúdo)</option>
+                <option value="openai" ${hasOpenAI ? "" : "disabled"}>Restauração com IA (OpenAI)${hasOpenAI ? "" : " — configure a chave"}</option>
+              </select>
+              <button class="btn secondary sm" id="enh">${icon("wand")}Melhorar</button>
+            </div>
+            <div class="small" id="enh-info" style="margin-top:8px"></div>
           </div>
           <div class="ai-box" style="margin-top:14px">
             <div class="label" style="margin-bottom:8px">${icon("sparkles").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Gerar imagem com IA</div>
@@ -478,7 +559,9 @@ async function openJobEditor(id) {
             <input type="text" id="instructions" placeholder="Instruções opcionais (ex.: destacar que é para PCD, tom mais formal…)" style="margin-top:10px">
           </div>
           <div class="field">
-            <div class="row"><label for="text">Texto da publicação</label><span class="spacer"></span><span class="small muted" id="count"></span></div>
+            <div class="row"><label for="text">Texto da publicação</label><span class="spacer"></span>
+              <button type="button" class="link-btn hidden" id="restore-caption">${icon("undo").replace("<svg", '<svg width="13" height="13" style="vertical-align:-2px"')} Legenda original do Instagram</button>
+              <span class="small muted" id="count"></span></div>
             <textarea id="text" rows="12" placeholder="Cole aqui o texto da vaga, ou envie a imagem e gere o texto com IA.">${esc(draft.text)}</textarea>
             <span class="hint">Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~.</span>
           </div>
@@ -488,9 +571,15 @@ async function openJobEditor(id) {
       </div>
     </div>
     <div class="modal-foot">
-      <button class="btn secondary" data-close>Cancelar</button>
-      <button class="btn secondary" id="save">Salvar na biblioteca</button>
-      <button class="btn" id="save-publish">${icon("send")}Salvar e publicar</button>
+      ${isReview
+        ? `<button class="btn danger" id="discard" style="margin-right:auto">${icon("x")}Descartar</button>
+           <button class="btn secondary" data-close>Cancelar</button>
+           <button class="btn secondary" id="save">Salvar sem aprovar</button>
+           <button class="btn secondary" id="approve">${icon("check")}Aprovar</button>
+           <button class="btn" id="save-publish">${icon("send")}Aprovar e publicar</button>`
+        : `<button class="btn secondary" data-close>Cancelar</button>
+           <button class="btn secondary" id="save">Salvar na biblioteca</button>
+           <button class="btn" id="save-publish">${icon("send")}Salvar e publicar</button>`}
     </div>`);
   const el = m.el;
   const f = (s) => $(s, el);
@@ -503,6 +592,8 @@ async function openJobEditor(id) {
       : `${icon("image")}<strong style="color:var(--text)">Arraste a imagem da vaga aqui</strong><span class="small">ou clique para escolher (JPG, PNG, WEBP)</span>`;
     if (busyMsg) dz.insertAdjacentHTML("beforeend", `<div class="busy"><span class="spin"></span>${esc(busyMsg)}</div>`);
     f("#rm-img").classList.toggle("hidden", !draft.image);
+    f("#undo-img").classList.toggle("hidden", !imageHistory.length);
+    f("#enh-box").classList.toggle("hidden", !draft.image);
     f("#pick").innerHTML = `${icon("upload")}${draft.image ? "Trocar imagem" : "Enviar imagem"}`;
     syncHints();
     syncPreview();
@@ -516,8 +607,14 @@ async function openJobEditor(id) {
     f("#gen-img").disabled = !hasText;
     f("#gen-img").title = hasText ? "" : "Escreva ou gere o texto primeiro";
   }
+  function setImage(name) {
+    if (name === draft.image) return;
+    imageHistory.push(draft.image);
+    draft.image = name;
+  }
   function syncPreview() {
     const text = f("#text").value;
+    f("#restore-caption").classList.toggle("hidden", !(job.source_caption && text.trim() !== job.source_caption.trim()));
     f("#count").textContent = `${text.length} caracteres`;
     f("#preview").innerHTML = `${draft.image ? `<img src="${imgUrl(draft.image)}" alt="">` : ""}<div class="wa-text">${waFormat(text) || '<span class="muted">O texto aparecerá aqui…</span>'}</div><div class="wa-time">agora</div>`;
   }
@@ -529,7 +626,7 @@ async function openJobEditor(id) {
       const form = new FormData();
       form.append("image", file);
       const { image } = await api("/uploads", { method: "POST", form });
-      draft.image = image;
+      setImage(image);
     } catch (err) {
       toast(err.message, "error");
     }
@@ -556,7 +653,31 @@ async function openJobEditor(id) {
     if (item) uploadFile(item.getAsFile());
   });
   f("#rm-img").onclick = () => {
-    draft.image = null;
+    setImage(null);
+    syncImage();
+  };
+  f("#undo-img").onclick = () => {
+    draft.image = imageHistory.pop() ?? null;
+    f("#enh-info").textContent = "";
+    syncImage();
+  };
+  f("#restore-caption").onclick = () => {
+    f("#text").value = job.source_caption;
+    syncHints();
+    syncPreview();
+  };
+  f("#enh").onclick = async (e) => {
+    const mode = f("#enh-mode").value;
+    syncImage(mode === "openai" ? "Restaurando com IA (pode levar até 1 min)…" : "Melhorando a imagem…");
+    const res = await withBusy(e.currentTarget, () =>
+      api("/images/enhance", { method: "POST", body: { image: draft.image, mode } }), "Melhorando…");
+    if (res) {
+      setImage(res.image);
+      const info = f("#enh-info");
+      info.style.color = "var(--ok)";
+      info.textContent = `Pronto: ${res.before.width}×${res.before.height} → ${res.after.width}×${res.after.height}px.${mode === "openai" ? " Confira se o texto da imagem continua correto." : ""} Use "Desfazer" para voltar.`;
+      toast("Imagem melhorada.", "success");
+    }
     syncImage();
   };
   f("#text").oninput = () => {
@@ -592,31 +713,45 @@ async function openJobEditor(id) {
         method: "POST",
         body: { text: f("#text").value, instructions: f("#instructions").value, provider: f("#provider").value },
       }), "Gerando…");
-    draft.image = res?.image || prev;
+    draft.image = prev;
+    if (res?.image) setImage(res.image);
     if (res && !f("#title").value.trim() && res.card?.headline) f("#title").value = res.card.headline;
     syncImage();
     if (res) toast("Imagem gerada!", "success");
   };
 
-  async function save(btn, thenPublish) {
+  async function save(btn, thenPublish, approve = false) {
     const body = {
       title: f("#title").value,
       company: f("#company").value,
       location: f("#location").value,
       text: f("#text").value,
       image: draft.image,
+      approve,
     };
     const saved = await withBusy(btn, () =>
       id ? api(`/jobs/${id}`, { method: "PUT", body }) : api("/jobs", { method: "POST", body })
     );
     if (!saved) return;
     m.close();
-    toast(id ? "Vaga atualizada." : "Vaga adicionada à biblioteca.", "success");
+    toast(approve ? "Vaga aprovada." : id ? "Vaga atualizada." : "Vaga adicionada à biblioteca.", "success");
+    if (saved.duplicate) toast(`Atenção: parece igual à vaga "${saved.duplicate.title}" (${saved.duplicate.reason}).`, "error");
     reloadView();
+    refreshReviewBadge();
     if (thenPublish) openPublish({ jobId: saved.id });
   }
   f("#save").onclick = (e) => save(e.currentTarget, false);
-  f("#save-publish").onclick = (e) => save(e.currentTarget, true);
+  f("#save-publish").onclick = (e) => save(e.currentTarget, true, isReview);
+  f("#approve")?.addEventListener("click", (e) => save(e.currentTarget, false, true));
+  f("#open-dup")?.addEventListener("click", () => openJobEditor(job.duplicate_of));
+  f("#discard")?.addEventListener("click", (e) =>
+    withBusy(e.currentTarget, async () => {
+      await api(`/jobs/${id}/archive`, { method: "POST", body: { archived: true } });
+      m.close();
+      toast("Vaga descartada (movida para Arquivadas).", "success");
+      reloadView();
+      refreshReviewBadge();
+    }));
 
   syncImage();
   setTimeout(() => f("#title").focus(), 50);
@@ -633,6 +768,10 @@ async function openPublish({ jobId, post }) {
     ]);
   } catch (err) {
     return toast(err.message, "error");
+  }
+  if (job && job.status === "review") {
+    toast("Esta vaga veio do Instagram e ainda não foi revisada. Revise e aprove antes de publicar.", "error");
+    return openJobEditor(job.id);
   }
   const editing = Boolean(post);
   const active = groups.filter((g) => g.enabled);
@@ -975,6 +1114,197 @@ async function renderSettings(view) {
       $("#cur-pass", view).value = $("#new-pass", view).value = "";
       toast("Senha alterada.", "success");
     });
+}
+
+// ------------------------------------------------------------------ instagram
+const IG_STATUS = {
+  imported: ["Importada", "ok"],
+  imported_dup: ["Importada · possível duplicata", "warn"],
+  duplicate: ["Duplicada (ignorada)", ""],
+  no_image: ["Sem imagem", "warn"],
+  error: ["Erro", "danger"],
+};
+
+async function renderInstagram(view) {
+  const [data, s] = await Promise.all([api("/instagram"), loadSettings(true)]);
+  const field = (key, label, { type = "text", placeholder = "", hint = "" } = {}) => {
+    const item = s[key];
+    return `<div class="field"><label for="ig-${key}">${label}</label>
+      <input id="ig-${key}" name="${key}" type="${type}" value="${esc(item.value)}" placeholder="${esc(placeholder)}" ${item.fromEnv ? "disabled" : ""} autocomplete="off">
+      ${item.fromEnv ? '<span class="env-note">Definido por variável de ambiente no servidor.</span>' : hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
+  };
+  const sel = (key, options) =>
+    `<select id="ig-${key}" name="${key}">${options.map(([v, l]) => `<option value="${v}" ${String(s[key].value) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+
+  view.innerHTML = `
+    ${!data.configured ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Conexão com a Meta pendente.</strong> Preencha o token e o ID da sua conta comercial ao lado para começar a importar.</div>` : ""}
+    <div class="ig-grid">
+      <section class="card">
+        <div class="card-pad" style="padding-bottom:10px">
+          <div class="section-title" style="margin-bottom:6px"><h2>Perfis acompanhados</h2>
+            <button class="btn secondary sm" id="sync-all" ${data.configured && data.sources.length ? "" : "disabled"}>${icon("refresh")}Sincronizar todos</button></div>
+          <p class="muted small" style="margin:0 0 14px">Publicações novas do feed destes perfis entram na biblioteca em <strong>Para revisar</strong>, a cada ${data.status.intervalMinutes} minutos. O mesmo post nunca entra duas vezes; legendas idênticas são ignoradas e artes muito parecidas entram com aviso de possível duplicata.</p>
+          <form id="add-source" class="row">
+            <input type="text" name="username" placeholder="@perfil ou link do Instagram" style="flex:1;min-width:180px" required>
+            <button class="btn" type="submit">${icon("plus")}Adicionar</button>
+          </form>
+        </div>
+        <div class="list" id="sources">${data.sources.length ? data.sources.map((src) => `
+          <div class="list-item" style="align-items:flex-start">
+            <div class="avatar ig">${icon("instagram")}</div>
+            <div class="grow">
+              <div class="title"><a href="https://instagram.com/${esc(src.username)}" target="_blank" rel="noopener">@${esc(src.username)}</a>${src.name ? ` <span class="muted small" style="font-weight:500">${esc(src.name)}</span>` : ""}</div>
+              <div class="small muted">${src.last_sync_at ? `Sincronizado ${esc(fmtRelative(src.last_sync_at))}` : "Ainda não sincronizado"} · ${src.imported} importada(s)${src.duplicates ? ` · ${src.duplicates} duplicada(s) ignorada(s)` : ""}</div>
+              ${src.last_error ? `<div class="target-error">${esc(src.last_error)}</div>` : ""}
+            </div>
+            <button class="btn ghost sm" data-sync="${src.id}" title="Sincronizar agora" ${data.configured ? "" : "disabled"}>${icon("refresh")}</button>
+            <label class="switch" title="Importação ativa"><input type="checkbox" data-toggle="${src.id}" ${src.enabled ? "checked" : ""}><span></span></label>
+            <button class="btn ghost sm" data-remove="${src.id}" data-name="${esc(src.username)}" title="Remover">${icon("trash")}</button>
+          </div>`).join("") : `<div class="empty" style="padding:28px">${icon("instagram")}<h3>Nenhum perfil cadastrado</h3><p>Adicione os @ das páginas de vagas que você quer acompanhar. Elas precisam ser contas Comerciais ou de Criador.</p></div>`}</div>
+      </section>
+
+      <section class="card card-pad">
+        <h2 style="font-size:16px;margin-bottom:4px">Conexão com a Meta</h2>
+        <p class="muted small" style="margin:0 0 14px">A leitura usa a API oficial (Business Discovery) através da <strong>sua</strong> conta comercial do Instagram.</p>
+        <form id="ig-settings">
+          ${field("meta_access_token", "Token de acesso da Meta", { type: "password", hint: "Token com as permissões instagram_basic, pages_show_list e pages_read_engagement." })}
+          <div class="field"><label for="ig-ig_business_id">ID da sua conta comercial do Instagram</label>
+            <div class="row"><input id="ig-ig_business_id" name="ig_business_id" type="text" value="${esc(s.ig_business_id.value)}" placeholder="17841400000000000" style="flex:1" ${s.ig_business_id.fromEnv ? "disabled" : ""}>
+            <button type="button" class="btn secondary sm" id="detect">Detectar</button></div>
+            <span class="hint" id="detect-out">Salve o token e clique em Detectar para preencher automaticamente.</span></div>
+          <div class="grid-2">
+            <div class="field"><label for="ig-ig_poll_minutes">Verificar a cada</label>${sel("ig_poll_minutes", [["10", "10 minutos"], ["15", "15 minutos"], ["30", "30 minutos"], ["60", "1 hora"], ["180", "3 horas"]])}</div>
+            <div class="field"><label for="ig-ig_initial_days">Ao adicionar um perfil, importar</label>${sel("ig_initial_days", [["0", "só posts novos"], ["1", "posts do último dia"], ["3", "últimos 3 dias"], ["7", "últimos 7 dias"], ["30", "últimos 30 dias"]])}</div>
+          </div>
+          <label class="check" style="margin-bottom:14px"><input type="checkbox" id="ig-ig_auto_enhance" ${s.ig_auto_enhance.value === "1" ? "checked" : ""}> Melhorar automaticamente imagens pequenas (menos de 1000px) ao importar</label>
+          ${field("graph_version", "Versão da Graph API", { hint: "Normalmente não precisa mudar." })}
+          <button class="btn" type="submit">${icon("check")}Salvar conexão</button>
+        </form>
+        <details class="help">
+          <summary>Como gerar o token</summary>
+          <ol>
+            <li>Sua conta do Instagram precisa ser <strong>Comercial ou Criador</strong> e estar ligada a uma <strong>Página do Facebook</strong>.</li>
+            <li>Em <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a>, crie um app do tipo <em>Empresa</em> e adicione o produto <em>Instagram</em> (API com login do Facebook).</li>
+            <li>No <em>Explorador da Graph API</em>, gere um token de usuário com <code>instagram_basic</code>, <code>pages_show_list</code> e <code>pages_read_engagement</code>.</li>
+            <li>Para o token não expirar, crie um <strong>Usuário do sistema</strong> no Gerenciador de Negócios e gere o token por ele (tokens comuns duram até 60 dias).</li>
+            <li>Cole o token aqui, salve e clique em <strong>Detectar</strong>.</li>
+          </ol>
+        </details>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:20px">
+      <div class="card-pad" style="padding-bottom:6px"><h2 style="font-size:16px">Atividade recente</h2></div>
+      <div class="list" id="activity"><div class="card-pad muted small">Carregando…</div></div>
+    </section>`;
+
+  const reload = () => renderInstagram(view);
+
+  $("#add-source", view).onsubmit = (e) => {
+    e.preventDefault();
+    const username = new FormData(e.target).get("username");
+    withBusy(e.submitter, async () => {
+      const src = await api("/instagram/sources", { method: "POST", body: { username } });
+      toast(`@${src.username} adicionado.`, "success");
+      if (data.configured) {
+        toast("Buscando as publicações recentes…");
+        const r = await api(`/instagram/sources/${src.id}/sync`, { method: "POST" }).catch((err) => toast(err.message, "error"));
+        if (r) toast(`${r.imported} vaga(s) importada(s) para revisão.`, "success");
+        refreshReviewBadge();
+      }
+      reload();
+    }, "Verificando…");
+  };
+
+  $$("[data-sync]", view).forEach((b) => (b.onclick = () =>
+    withBusy(b, async () => {
+      const r = await api(`/instagram/sources/${b.dataset.sync}/sync`, { method: "POST" });
+      toast(`${r.imported} nova(s)${r.duplicate ? `, ${r.duplicate} duplicada(s) ignorada(s)` : ""}${r.errors ? `, ${r.errors} com erro` : ""}.`, r.errors ? "error" : "success");
+      refreshReviewBadge();
+    }).finally(() => reload())));
+
+  $$("[data-toggle]", view).forEach((c) => (c.onchange = async () => {
+    try {
+      await api(`/instagram/sources/${c.dataset.toggle}`, { method: "PUT", body: { enabled: c.checked } });
+      toast(c.checked ? "Importação ativada." : "Importação pausada.", "success");
+    } catch (err) {
+      c.checked = !c.checked;
+      toast(err.message, "error");
+    }
+  }));
+
+  $$("[data-remove]", view).forEach((b) => (b.onclick = async () => {
+    if (!(await confirmDialog({ title: "Remover perfil", message: `@${b.dataset.name} deixará de ser acompanhado. As vagas já importadas continuam na biblioteca.`, confirm: "Remover", danger: true }))) return;
+    withBusy(b, async () => {
+      await api(`/instagram/sources/${b.dataset.remove}`, { method: "DELETE" });
+      toast("Perfil removido.", "success");
+      reload();
+    });
+  }));
+
+  $("#sync-all", view).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const r = await api("/instagram/sync", { method: "POST" });
+      toast(`${r.imported} vaga(s) nova(s) importada(s)${r.duplicate ? `, ${r.duplicate} duplicada(s) ignorada(s)` : ""}${r.failedSources ? `, ${r.failedSources} perfil(is) com erro` : ""}.`, r.failedSources ? "error" : "success");
+      refreshReviewBadge();
+      reload();
+    }, "Sincronizando…");
+
+  $("#ig-settings", view).onsubmit = (e) => {
+    e.preventDefault();
+    const body = {};
+    $$("input[name], select[name]", e.target).forEach((i) => !i.disabled && (body[i.name] = i.value));
+    body.ig_auto_enhance = $("#ig-ig_auto_enhance", view).checked ? "1" : "0";
+    withBusy(e.submitter, async () => {
+      state.settings = await api("/settings", { method: "PUT", body });
+      toast("Conexão salva.", "success");
+      reload();
+    });
+  };
+
+  $("#detect", view).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const accounts = await api("/instagram/detect", { method: "POST" });
+      const out = $("#detect-out", view);
+      if (!accounts.length) {
+        out.innerHTML = '<span style="color:var(--danger)">Nenhuma conta comercial do Instagram encontrada nas Páginas deste token.</span>';
+        return;
+      }
+      const input = $("#ig-ig_business_id", view);
+      if (accounts.length === 1) {
+        input.value = accounts[0].id;
+        out.innerHTML = `<span style="color:var(--ok)">Encontrada: @${esc(accounts[0].username)} (Página ${esc(accounts[0].page)}). Clique em Salvar conexão.</span>`;
+      } else {
+        out.innerHTML = `Escolha a conta: ${accounts.map((a) => `<button type="button" class="link-btn" data-pick="${esc(a.id)}">@${esc(a.username)}</button>`).join(" · ")}`;
+        $$("[data-pick]", out).forEach((b) => (b.onclick = () => {
+          input.value = b.dataset.pick;
+          out.textContent = "Conta escolhida. Clique em Salvar conexão.";
+        }));
+      }
+    }, "Buscando…");
+
+  // Atividade recente
+  try {
+    const items = await api("/instagram/activity");
+    const box = $("#activity", view);
+    if (!box) return;
+    box.innerHTML = items.length
+      ? items.map((it) => {
+          const key = it.status === "imported" && it.detail ? "imported_dup" : it.status;
+          const [label, cls] = IG_STATUS[key] || [it.status, ""];
+          return `<div class="list-item">
+            <span class="badge ${cls}">${label}</span>
+            <div class="grow"><div class="title" style="font-weight:500">${it.job_title ? esc(it.job_title) : esc(it.detail || "—")}</div>
+              <div class="small muted">@${esc(it.username || "?")}${it.posted_at ? ` · postado ${esc(fmtDate(it.posted_at))}` : ""}${(it.status === "duplicate" || key === "imported_dup") && it.detail ? ` · ${esc(it.detail)}` : ""}</div></div>
+            ${it.job_id && it.status === "imported" && it.job_status ? `<button class="btn ghost sm" data-open-job="${it.job_id}">${icon("edit")}Abrir</button>` : ""}
+            ${it.permalink ? `<a class="btn ghost sm" href="${esc(it.permalink)}" target="_blank" rel="noopener" title="Ver no Instagram">${icon("external")}</a>` : ""}
+          </div>`;
+        }).join("")
+      : `<div class="card-pad muted small">Nenhuma publicação importada ainda.</div>`;
+    $$("[data-open-job]", box).forEach((b) => (b.onclick = () => openJobEditor(Number(b.dataset.openJob))));
+  } catch (err) {
+    toast(err.message, "error");
+  }
 }
 
 // ------------------------------------------------------------------ administradores

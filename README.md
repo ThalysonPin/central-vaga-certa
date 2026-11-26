@@ -14,6 +14,9 @@ Painel administrativo para montar uma **biblioteca de vagas** e publicá-las (na
 - **Grupos:** sincroniza os grupos da instância e você ativa os que podem receber publicações (com botão de mensagem de teste).
 - **Administradores:** só administradores têm acesso. O primeiro acesso cria a conta principal.
 - **Rodapé automático:** texto padrão adicionado ao fim de toda publicação (configurável).
+- **Importação do Instagram (feed):** cadastre os @ de páginas de vagas (contas Comerciais/Criador). A cada 15 min (configurável) as publicações novas entram na biblioteca em **Para revisar**, com a imagem e a legenda originais. O mesmo post nunca entra duas vezes, legendas idênticas são ignoradas e artes muito parecidas entram com aviso de possível duplicata.
+- **Revisão antes de publicar:** vagas importadas só podem ser publicadas depois de aprovadas (Aprovar, Aprovar e publicar ou Descartar).
+- **Melhorar qualidade da imagem:** nitidez e ampliação local (rápido, não altera o conteúdo) ou restauração com IA (OpenAI, opcional). Sempre com "Desfazer". Imagens pequenas do Instagram podem ser melhoradas automaticamente na importação.
 
 ## Requisitos
 
@@ -59,6 +62,15 @@ npm start
 5. Na biblioteca, clique em **Publicar** para enviar na hora ou agendar.
 
 As chaves também podem ser definidas no `.env` (veja `.env.example`). Quando definidas lá, elas têm prioridade e ficam bloqueadas na tela de Configurações.
+
+## Instagram
+
+A leitura usa a API oficial da Meta (Business Discovery), através da **sua** conta comercial do Instagram:
+
+1. Sua conta do Instagram precisa ser Comercial/Criador e estar ligada a uma Página do Facebook.
+2. Crie um app em developers.facebook.com e gere um token com `instagram_basic`, `pages_show_list` e `pages_read_engagement` (de preferência de um Usuário do sistema, que não expira).
+3. Na tela **Instagram** do painel, cole o token, clique em **Detectar** e salve.
+4. Adicione os @ dos perfis. Eles precisam ser contas Comerciais ou de Criador.
 
 ## Em produção
 

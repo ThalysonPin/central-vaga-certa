@@ -74,6 +74,48 @@ CREATE TABLE IF NOT EXISTS post_targets (
 
 CREATE INDEX IF NOT EXISTS idx_posts_status_time ON posts(status, scheduled_at);
 CREATE INDEX IF NOT EXISTS idx_targets_post ON post_targets(post_id);
+
+-- Perfis do Instagram acompanhados (feed)
+CREATE TABLE IF NOT EXISTS ig_sources (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  initial_sync_done INTEGER NOT NULL DEFAULT 0,
+  last_sync_at TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Toda mídia já vista fica registrada: é isso que impede importar a mesma publicação duas vezes,
+-- mesmo que a vaga seja excluída depois.
+CREATE TABLE IF NOT EXISTS ig_media (
+  media_id TEXT PRIMARY KEY,
+  source_id INTEGER REFERENCES ig_sources(id) ON DELETE SET NULL,
+  username TEXT,
+  permalink TEXT,
+  posted_at TEXT,
+  status TEXT NOT NULL,                           -- imported | skipped_old | duplicate | no_image | error
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  detail TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_ig_media_source ON ig_media(source_id, created_at);
 `);
+
+// Migrações de colunas (bancos criados por versões anteriores)
+function addColumn(table, column, definition) {
+  const exists = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+addColumn("jobs", "source", "TEXT NOT NULL DEFAULT 'manual'"); // manual | instagram
+addColumn("jobs", "source_username", "TEXT");
+addColumn("jobs", "source_url", "TEXT");
+addColumn("jobs", "source_posted_at", "TEXT");
+addColumn("jobs", "source_caption", "TEXT");
+addColumn("jobs", "image_hash", "TEXT");
+addColumn("jobs", "text_hash", "TEXT");
+addColumn("jobs", "duplicate_of", "INTEGER"); // possível duplicata (imagem muito parecida) — decidido na revisão
+db.exec("CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, updated_at)");
 
 export const nowIso = () => new Date().toISOString();

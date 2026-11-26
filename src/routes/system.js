@@ -120,6 +120,7 @@ router.get("/dashboard", (req, res) => {
   const since = new Date(Date.now() - 7 * 86400_000).toISOString();
   res.json({
     jobs: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active'"),
+    review: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review'"),
     scheduled: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('scheduled','sending')"),
     sentWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('sent','partial') AND finished_at >= ?", since),
     failedWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('failed','partial') AND finished_at >= ?", since),

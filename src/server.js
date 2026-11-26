@@ -11,6 +11,8 @@ import authRoutes from "./routes/auth.js";
 import jobRoutes from "./routes/jobs.js";
 import postRoutes from "./routes/posts.js";
 import systemRoutes from "./routes/system.js";
+import instagramRoutes from "./routes/instagram.js";
+import { startImporter } from "./importer.js";
 
 const app = express();
 app.set("trust proxy", true);
@@ -20,7 +22,7 @@ app.use(cookieParser());
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRoutes);
-app.use("/api", requireAuth, jobRoutes, postRoutes, systemRoutes);
+app.use("/api", requireAuth, jobRoutes, postRoutes, systemRoutes, instagramRoutes);
 
 app.get("/uploads/:name", requireAuth, (req, res) => {
   const full = imagePath(req.params.name);
@@ -63,4 +65,5 @@ setInterval(() => {
 app.listen(PORT, () => {
   console.log(`${APP_NAME} rodando em http://localhost:${PORT}`);
   startScheduler();
+  startImporter();
 });

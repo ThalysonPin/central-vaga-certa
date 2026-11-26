@@ -20,6 +20,13 @@ export const SETTINGS = {
     default: "📢 *Central Vaga Certa* — compartilhe com quem está procurando emprego!",
   },
   append_footer: { env: null, secret: false, default: "1" },
+  // Importação do feed do Instagram (Business Discovery da Graph API)
+  meta_access_token: { env: "META_ACCESS_TOKEN", secret: true, default: "" },
+  ig_business_id: { env: "IG_BUSINESS_ID", secret: false, default: "" },
+  graph_version: { env: "GRAPH_API_VERSION", secret: false, default: "v27.0" },
+  ig_poll_minutes: { env: null, secret: false, default: "15" },
+  ig_initial_days: { env: null, secret: false, default: "3" },
+  ig_auto_enhance: { env: null, secret: false, default: "1" },
 };
 
 const getStmt = db.prepare("SELECT value FROM settings WHERE key = ?");
