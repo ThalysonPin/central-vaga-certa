@@ -42,7 +42,7 @@ function wrap(text, fontSize, maxWidth, maxLines) {
 
 function shade(hex, amount) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
-  const n = m ? parseInt(m[1], 16) : 0x0f766e;
+  const n = m ? parseInt(m[1], 16) : 0x1f4fd8;
   const ch = (shift) => {
     const v = (n >> shift) & 255;
     const out = amount < 0 ? v * (1 + amount) : v + (255 - v) * amount;
@@ -52,7 +52,7 @@ function shade(hex, amount) {
 }
 
 /** Renderiza a arte da vaga (PNG 1080x1350) a partir do conteúdo extraído pela IA. */
-export async function renderCard(card, { brandName = "Central Vaga Certa", brandColor = "#0f766e" } = {}) {
+export async function renderCard(card, { brandName = "Central Vaga Certa", brandColor = "#1f4fd8" } = {}) {
   const c1 = shade(brandColor, -0.15);
   const c2 = shade(brandColor, -0.55);
   const accent = "#facc15";
@@ -124,7 +124,7 @@ function buildBody(card, L, brandColor, accent) {
     parts.push(`<circle cx="102" cy="${y - 14}" r="22" fill="${accent}"/>`);
     parts.push(iconPath(m.icon, 102, y - 14));
     parts.push(
-      `<text x="142" y="${y}" font-size="40" font-weight="600" fill="#ecfeff">${esc(clampText(m.text, 40))}</text>`
+      `<text x="142" y="${y}" font-size="40" font-weight="600" fill="#eef3ff">${esc(clampText(m.text, 40))}</text>`
     );
     y += L.metaGap;
   }

@@ -13,7 +13,7 @@ export const SETTINGS = {
   openai_api_key: { env: "OPENAI_API_KEY", secret: true, default: "" },
   image_provider: { env: "IMAGE_PROVIDER", secret: false, default: "card" }, // card | openai
   brand_name: { env: null, secret: false, default: "Central Vaga Certa" },
-  brand_color: { env: null, secret: false, default: "#0f766e" },
+  brand_color: { env: null, secret: false, default: "#1f4fd8" },
   message_footer: {
     env: null,
     secret: false,
@@ -30,6 +30,9 @@ export const SETTINGS = {
 };
 
 const getStmt = db.prepare("SELECT value FROM settings WHERE key = ?");
+
+// Troca de branding: a cor padrão antiga (verde) vira o novo azul; cores personalizadas são mantidas.
+db.prepare("UPDATE settings SET value = '#1f4fd8' WHERE key = 'brand_color' AND lower(value) = '#0f766e'").run();
 const setStmt = db.prepare(
   "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
 );

@@ -234,7 +234,7 @@ function renderShell() {
         </nav>
         <div class="sidebar-foot">
           <div class="who">${esc(state.admin.name)}</div>
-          <div class="small" style="color:#99f6e4">${esc(state.admin.email)}</div>
+          <div class="small email">${esc(state.admin.email)}</div>
           <button id="logout">Sair</button>
         </div>
       </aside>
