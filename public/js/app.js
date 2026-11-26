@@ -1167,7 +1167,7 @@ async function renderInstagram(view) {
         <h2 style="font-size:16px;margin-bottom:4px">Conexão com a Meta</h2>
         <p class="muted small" style="margin:0 0 14px">A leitura usa a API oficial (Business Discovery) através da <strong>sua</strong> conta comercial do Instagram.</p>
         <form id="ig-settings">
-          ${field("meta_access_token", "Token de acesso da Meta", { type: "password", hint: "Token com as permissões instagram_basic, pages_show_list e pages_read_engagement." })}
+          ${field("meta_access_token", "Token de acesso da Meta", { type: "password", hint: "Permissões: instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement e business_management (+ ads_read se a Página estiver num portfólio empresarial)." })}
           <div class="field"><label for="ig-ig_business_id">ID da sua conta comercial do Instagram</label>
             <div class="row"><input id="ig-ig_business_id" name="ig_business_id" type="text" value="${esc(s.ig_business_id.value)}" placeholder="17841400000000000" style="flex:1" ${s.ig_business_id.fromEnv ? "disabled" : ""}>
             <button type="button" class="btn secondary sm" id="detect">Detectar</button></div>
@@ -1185,7 +1185,7 @@ async function renderInstagram(view) {
           <ol>
             <li>Sua conta do Instagram precisa ser <strong>Comercial ou Criador</strong> e estar ligada a uma <strong>Página do Facebook</strong>.</li>
             <li>Em <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a>, crie um app do tipo <em>Empresa</em> e adicione o produto <em>Instagram</em> (API com login do Facebook).</li>
-            <li>No <em>Explorador da Graph API</em>, gere um token de usuário com <code>instagram_basic</code>, <code>pages_show_list</code> e <code>pages_read_engagement</code>.</li>
+            <li>No <em>Explorador da Graph API</em>, gere um token de usuário com <code>instagram_basic</code>, <code>instagram_manage_insights</code>, <code>pages_show_list</code>, <code>pages_read_engagement</code> e <code>business_management</code>. Se a sua Página estiver em um portfólio empresarial (Gerenciador de Negócios), inclua também <code>ads_read</code>.</li>
             <li>Para o token não expirar, crie um <strong>Usuário do sistema</strong> no Gerenciador de Negócios e gere o token por ele (tokens comuns duram até 60 dias).</li>
             <li>Cole o token aqui, salve e clique em <strong>Detectar</strong>.</li>
           </ol>

@@ -68,7 +68,7 @@ As chaves também podem ser definidas no `.env` (veja `.env.example`). Quando de
 A leitura usa a API oficial da Meta (Business Discovery), através da **sua** conta comercial do Instagram:
 
 1. Sua conta do Instagram precisa ser Comercial/Criador e estar ligada a uma Página do Facebook.
-2. Crie um app em developers.facebook.com e gere um token com `instagram_basic`, `pages_show_list` e `pages_read_engagement` (de preferência de um Usuário do sistema, que não expira).
+2. Crie um app em developers.facebook.com e gere um token com `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` e `business_management` (mais `ads_read` se a Página estiver num portfólio empresarial). De preferência use um Usuário do sistema, cujo token não expira.
 3. Na tela **Instagram** do painel, cole o token, clique em **Detectar** e salve.
 4. Adicione os @ dos perfis. Eles precisam ser contas Comerciais ou de Criador.
 

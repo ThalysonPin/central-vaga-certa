@@ -37,6 +37,12 @@ async function graph(path, params) {
     const e = data?.error || {};
     let message = e.error_user_msg || e.message || `Graph API respondeu ${res.status}`;
     if (e.code === 190) message = "Token da Meta inválido ou expirado. Gere um novo token na tela Instagram.";
+    else if (e.code === 10 || e.code === 200) {
+      message =
+        "O token não tem todas as permissões necessárias (erro #" + e.code + "). Gere um novo token com instagram_basic, " +
+        "instagram_manage_insights, pages_show_list, pages_read_engagement e business_management " +
+        "(e ads_read se a Página estiver em um portfólio empresarial).";
+    }
     else if (e.code === 4 || e.code === 17 || e.code === 32 || e.code === 613) message = "Limite de chamadas da Meta atingido. A próxima sincronização tenta de novo.";
     else if (e.code === 110 || /business_discovery|username/i.test(e.message || "")) {
       message = `Perfil não encontrado ou não é conta Comercial/Criador (${e.message || "sem detalhes"}).`;
