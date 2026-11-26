@@ -1,10 +1,18 @@
-FROM node:20-bookworm-slim
-# Fontes usadas na renderização das artes geradas
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-liberation fontconfig \
+# --- dependências (compila módulos nativos se não houver binário pronto) ---
+FROM node:22-bookworm-slim AS deps
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
+
+# --- imagem final ---
+FROM node:22-bookworm-slim
+# Fontes usadas na renderização das artes geradas
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-liberation fontconfig \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NODE_ENV=production DATA_DIR=/app/data PORT=3000 TZ=America/Sao_Paulo
 RUN mkdir -p /app/data/uploads
