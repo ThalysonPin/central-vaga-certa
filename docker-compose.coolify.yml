@@ -1,0 +1,34 @@
+services:
+  central-vaga-certa:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "3000"
+    mem_limit: 512m
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /app/data
+      TZ: America/Sao_Paulo
+      COOKIE_SECURE: "true"
+    volumes:
+      - central-vaga-certa-data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      coolify-edge:
+        aliases:
+          - central-vaga-certa
+
+volumes:
+  central-vaga-certa-data:
+
+networks:
+  coolify-edge:
+    name: coolify-edge
+    external: true
