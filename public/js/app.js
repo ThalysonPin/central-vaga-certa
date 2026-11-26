@@ -1,0 +1,1023 @@
+// Central Vaga Certa — painel administrativo (SPA sem build)
+
+// ------------------------------------------------------------------ utilidades
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const ICONS = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  library: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  groups: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2A5 5 0 0 1 21.5 19"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  users: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+  sparkles: '<path d="M12 3l1.8 4.7L18.5 9.5 13.8 11.3 12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/>',
+  x: '<path d="M18 6L6 18M6 6l12 12"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>',
+  zap: '<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>',
+};
+const icon = (name) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+
+const LOGO = `<span class="logo-mark"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#facc15" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
+
+const fmtDate = (iso) =>
+  iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+const fmtRelative = (iso) => {
+  const diff = new Date(iso).getTime() - Date.now();
+  const mins = Math.round(diff / 60000);
+  if (Math.abs(mins) < 1) return "agora";
+  const rtf = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
+  if (Math.abs(mins) < 60) return rtf.format(mins, "minute");
+  const hours = Math.round(mins / 60);
+  if (Math.abs(hours) < 24) return rtf.format(hours, "hour");
+  return rtf.format(Math.round(hours / 24), "day");
+};
+const toLocalInput = (date) => {
+  const d = new Date(date);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+const imgUrl = (name) => (name ? `/uploads/${encodeURIComponent(name)}` : "");
+
+/** Renderiza a formatação do WhatsApp (*negrito*, _itálico_, ~riscado~, ```mono```). */
+function waFormat(text) {
+  return esc(text)
+    .replace(/```([\s\S]+?)```/g, "<code>$1</code>")
+    .replace(/(^|[\s(])\*(?!\s)([^*\n]+?)\*(?=[\s).,!?:;]|$)/gm, "$1<strong>$2</strong>")
+    .replace(/(^|[\s(])_(?!\s)([^_\n]+?)_(?=[\s).,!?:;]|$)/gm, "$1<em>$2</em>")
+    .replace(/(^|[\s(])~(?!\s)([^~\n]+?)~(?=[\s).,!?:;]|$)/gm, "$1<s>$2</s>");
+}
+
+function toast(message, type = "") {
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  $("#toasts").appendChild(el);
+  setTimeout(() => el.remove(), type === "error" ? 7000 : 4000);
+}
+
+async function api(path, { method = "GET", body, form } = {}) {
+  const opts = { method, headers: {} };
+  if (form) opts.body = form;
+  else if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(`/api${path}`, opts);
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    state.admin = null;
+    renderAuth();
+    throw new Error(data.error || "Sessão expirada.");
+  }
+  if (!res.ok) throw new Error(data.error || `Erro ${res.status}`);
+  return data;
+}
+
+/** Executa uma ação mostrando carregamento no botão e erros em toast. */
+async function withBusy(btn, fn, label) {
+  const original = btn?.innerHTML;
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spin"></span>${label ? ` ${esc(label)}` : ""}`;
+  }
+  try {
+    return await fn();
+  } catch (err) {
+    toast(err.message, "error");
+    return undefined;
+  } finally {
+    if (btn && btn.isConnected) {
+      btn.disabled = false;
+      btn.innerHTML = original;
+    }
+  }
+}
+
+function confirmDialog({ title, message, confirm = "Confirmar", danger = false }) {
+  return new Promise((resolve) => {
+    const m = openModal(
+      `<div class="modal-head"><h2>${esc(title)}</h2></div>
+       <div class="modal-body"><p style="margin:0">${esc(message)}</p></div>
+       <div class="modal-foot">
+         <button class="btn secondary" data-no>Voltar</button>
+         <button class="btn ${danger ? "danger" : ""}" data-yes>${esc(confirm)}</button>
+       </div>`,
+      { narrow: true, onClose: () => resolve(false) }
+    );
+    $("[data-no]", m.el).onclick = () => m.close();
+    $("[data-yes]", m.el).onclick = () => {
+      resolve(true);
+      m.close(true);
+    };
+  });
+}
+
+function openModal(html, { narrow = false, onClose } = {}) {
+  const backdrop = document.createElement("div");
+  backdrop.className = "modal-backdrop";
+  backdrop.innerHTML = `<div class="modal ${narrow ? "narrow" : ""}" role="dialog" aria-modal="true">${html}</div>`;
+  $("#modal-root").appendChild(backdrop);
+  document.body.style.overflow = "hidden";
+  let closed = false;
+  const close = (silent) => {
+    if (closed) return;
+    closed = true;
+    backdrop.remove();
+    if (!$("#modal-root").children.length) document.body.style.overflow = "";
+    document.removeEventListener("keydown", onKey);
+    if (!silent) onClose?.();
+  };
+  const onKey = (e) => e.key === "Escape" && backdrop === $("#modal-root").lastElementChild && close();
+  document.addEventListener("keydown", onKey);
+  backdrop.addEventListener("mousedown", (e) => e.target === backdrop && close());
+  $$("[data-close]", backdrop).forEach((b) => (b.onclick = () => close()));
+  return { el: backdrop, close };
+}
+
+// ------------------------------------------------------------------ estado / rotas
+const state = { admin: null, settings: null };
+
+const ROUTES = {
+  painel: { title: "Painel", icon: "home", render: renderDashboard },
+  vagas: { title: "Biblioteca de vagas", icon: "library", render: renderLibrary },
+  agendamentos: { title: "Agendamentos", icon: "clock", render: renderScheduled },
+  historico: { title: "Histórico de envios", icon: "history", render: renderHistory },
+  grupos: { title: "Grupos do WhatsApp", icon: "groups", render: renderGroups },
+  configuracoes: { title: "Configurações", icon: "settings", render: renderSettings },
+  administradores: { title: "Administradores", icon: "users", render: renderAdmins },
+};
+
+function currentRoute() {
+  const key = location.hash.replace(/^#\/?/, "").split("?")[0];
+  return ROUTES[key] ? key : "painel";
+}
+
+window.addEventListener("hashchange", () => {
+  $("#modal-root").innerHTML = "";
+  document.body.style.overflow = "";
+  if (state.admin) renderShell();
+});
+
+async function boot() {
+  try {
+    const s = await api("/auth/state");
+    state.admin = s.admin;
+    if (s.needsSetup) return renderAuth(true);
+    if (!s.admin) return renderAuth();
+    renderShell();
+  } catch (err) {
+    $("#app").innerHTML = `<div class="boot">Não foi possível carregar: ${esc(err.message)}</div>`;
+  }
+}
+
+// ------------------------------------------------------------------ login / setup
+function renderAuth(setup = false) {
+  $("#modal-root").innerHTML = "";
+  document.body.style.overflow = "";
+  $("#app").innerHTML = `
+    <div class="auth"><div class="card">
+      <div class="logo">${LOGO}<div><strong>Central Vaga Certa</strong><span>Painel administrativo</span></div></div>
+      <h2>${setup ? "Bem-vindo! Crie o primeiro administrador" : "Entrar no painel"}</h2>
+      <p>${setup ? "Este será o acesso principal. Depois você poderá cadastrar outros administradores." : "Acesso exclusivo para administradores."}</p>
+      <form id="auth-form">
+        ${setup ? `<div class="field"><label for="name">Nome</label><input id="name" name="name" type="text" required autocomplete="name"></div>` : ""}
+        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required autocomplete="username"></div>
+        <div class="field"><label for="password">Senha</label><input id="password" name="password" type="password" required minlength="${setup ? 8 : 1}" autocomplete="${setup ? "new-password" : "current-password"}">
+          ${setup ? '<span class="hint">Mínimo de 8 caracteres.</span>' : ""}</div>
+        <button class="btn block" type="submit">${setup ? "Criar acesso e entrar" : "Entrar"}</button>
+      </form>
+    </div></div>`;
+  $("#auth-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    await withBusy(e.submitter, async () => {
+      await api(setup ? "/auth/setup" : "/auth/login", { method: "POST", body });
+      await boot();
+    });
+  };
+}
+
+// ------------------------------------------------------------------ casca
+function renderShell() {
+  const route = currentRoute();
+  const { title } = ROUTES[route];
+  document.title = `${title} · Central Vaga Certa`;
+  $("#app").innerHTML = `
+    <div class="shell">
+      <aside class="sidebar">
+        <a class="logo" href="#/painel">${LOGO}<div><strong>Central Vaga Certa</strong><span>Vagas no WhatsApp</span></div></a>
+        <nav class="nav">
+          ${Object.entries(ROUTES)
+            .map(([k, r]) => `<a href="#/${k}" class="${k === route ? "active" : ""}">${icon(r.icon)}${esc(r.title)}</a>`)
+            .join("")}
+        </nav>
+        <div class="sidebar-foot">
+          <div class="who">${esc(state.admin.name)}</div>
+          <div class="small" style="color:#99f6e4">${esc(state.admin.email)}</div>
+          <button id="logout">Sair</button>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div class="row" style="gap:8px">
+            <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menu">${icon("menu")}</button>
+            <h1>${esc(title)}</h1>
+          </div>
+          <div class="row">
+            <a class="status-pill" id="wa-status" href="#/configuracoes"><span class="dot"></span>WhatsApp…</a>
+            <button class="btn" id="new-job">${icon("plus")}<span>Nova vaga</span></button>
+          </div>
+        </header>
+        <div class="content" id="view"></div>
+      </main>
+    </div>`;
+  $("#logout").onclick = async () => {
+    await api("/auth/logout", { method: "POST" }).catch(() => {});
+    state.admin = null;
+    renderAuth();
+  };
+  $("#menu-btn").onclick = () => $(".shell").classList.toggle("nav-open");
+  $(".sidebar").addEventListener("click", (e) => e.target.closest("a") && $(".shell").classList.remove("nav-open"));
+  $("#new-job").onclick = () => openJobEditor(null);
+  refreshStatus();
+  Promise.resolve(ROUTES[route].render($("#view"))).catch((err) => {
+    $("#view").innerHTML = `<div class="card empty"><h3>Não foi possível carregar</h3><p>${esc(err.message)}</p></div>`;
+  });
+}
+
+async function refreshStatus() {
+  const pill = $("#wa-status");
+  if (!pill) return;
+  try {
+    const s = await api("/evolution/status");
+    pill.className = `status-pill ${s.ok ? "ok" : "bad"}`;
+    pill.innerHTML = `<span class="dot"></span>${s.ok ? "WhatsApp conectado" : s.state === "erro" ? "Evolution não configurada" : `WhatsApp: ${esc(s.state)}`}`;
+    pill.title = s.error || "";
+  } catch {
+    /* ignorado */
+  }
+}
+
+async function loadSettings(force = false) {
+  if (!state.settings || force) state.settings = await api("/settings");
+  return state.settings;
+}
+
+// ------------------------------------------------------------------ painel
+async function renderDashboard(view) {
+  view.innerHTML = `<div class="muted">Carregando…</div>`;
+  const [stats, posts, jobs] = await Promise.all([api("/dashboard"), api("/posts"), api("/jobs")]);
+  view.innerHTML = `
+    <div class="stats">
+      <div class="card stat"><div class="num">${stats.jobs}</div><div class="lbl">Vagas na biblioteca</div></div>
+      <div class="card stat"><div class="num">${stats.scheduled}</div><div class="lbl">Publicações agendadas</div></div>
+      <div class="card stat"><div class="num">${stats.sentWeek}</div><div class="lbl">Enviadas nos últimos 7 dias</div></div>
+      <div class="card stat"><div class="num">${stats.groups}</div><div class="lbl">Grupos ativos para envio</div></div>
+    </div>
+    ${stats.failedWeek ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fecaca;background:var(--danger-50)"><strong style="color:var(--danger)">${stats.failedWeek} publicação(ões) com falha</strong> nos últimos 7 dias. <a href="#/historico">Ver histórico</a></div>` : ""}
+    ${!stats.groups ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Nenhum grupo ativo.</strong> Configure a Evolution API e ative os grupos onde as vagas serão publicadas. <a href="#/grupos">Ir para grupos</a></div>` : ""}
+    <div class="grid-2" style="align-items:start;gap:20px">
+      <section class="card card-pad">
+        <div class="section-title"><h2>Próximas publicações</h2><a href="#/agendamentos" class="small">Ver todas</a></div>
+        ${posts.length ? `<div class="list">${posts.slice(0, 6).map((p) => `
+            <div class="list-item" style="padding:12px 0">
+              <div class="avatar">${icon("clock")}</div>
+              <div class="grow"><div class="title">${esc(p.job_title)}</div>
+              <div class="small muted">${fmtDate(p.scheduled_at)} · ${p.targets.length} grupo(s)</div></div>
+              ${p.status === "sending" ? '<span class="badge info">Enviando</span>' : `<span class="badge brand">${esc(fmtRelative(p.scheduled_at))}</span>`}
+            </div>`).join("")}</div>`
+          : `<div class="empty" style="padding:24px">Nenhuma publicação agendada.</div>`}
+      </section>
+      <section class="card card-pad">
+        <div class="section-title"><h2>Vagas recentes</h2><a href="#/vagas" class="small">Abrir biblioteca</a></div>
+        ${jobs.length ? `<div class="list">${jobs.slice(0, 6).map((j) => `
+            <div class="list-item" style="padding:12px 0">
+              <div class="post-thumb" style="width:44px;height:44px">${j.image ? `<img src="${imgUrl(j.image)}" alt="">` : icon("library")}</div>
+              <div class="grow"><div class="title">${esc(j.title)}</div><div class="small muted">${esc([j.company, j.location].filter(Boolean).join(" · ") || "—")}</div></div>
+              <button class="btn sm" data-publish="${j.id}">${icon("send")}Publicar</button>
+            </div>`).join("")}</div>`
+          : `<div class="empty" style="padding:24px">A biblioteca está vazia. Clique em <strong>Nova vaga</strong> para começar.</div>`}
+      </section>
+    </div>`;
+  $$("[data-publish]", view).forEach((b) => (b.onclick = () => openPublish({ jobId: Number(b.dataset.publish) })));
+}
+
+// ------------------------------------------------------------------ biblioteca
+const libraryState = { tab: "active", q: "" };
+
+async function renderLibrary(view) {
+  view.innerHTML = `
+    <div class="toolbar">
+      <div class="tabs">
+        <button data-tab="active" class="${libraryState.tab === "active" ? "active" : ""}">Ativas</button>
+        <button data-tab="archived" class="${libraryState.tab === "archived" ? "active" : ""}">Arquivadas</button>
+      </div>
+      <input type="search" id="q" placeholder="Buscar por cargo, empresa, cidade…" value="${esc(libraryState.q)}">
+    </div>
+    <div id="jobs"><div class="muted">Carregando…</div></div>`;
+  $$("[data-tab]", view).forEach(
+    (b) => (b.onclick = () => {
+      libraryState.tab = b.dataset.tab;
+      renderLibrary(view);
+    })
+  );
+  let t;
+  $("#q", view).oninput = (e) => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      libraryState.q = e.target.value;
+      loadJobs();
+    }, 250);
+  };
+
+  async function loadJobs() {
+    const params = new URLSearchParams({ status: libraryState.tab, q: libraryState.q });
+    const jobs = await api(`/jobs?${params}`);
+    const box = $("#jobs", view);
+    if (!box) return;
+    if (!jobs.length) {
+      box.innerHTML = `<div class="card empty">${icon("library")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : libraryState.tab === "archived" ? "Nenhuma vaga arquivada" : "Sua biblioteca está vazia"}</h3>
+        <p>${libraryState.tab === "active" && !libraryState.q ? "Cadastre uma vaga com imagem e/ou texto. A IA completa o que faltar." : ""}</p>
+        ${libraryState.tab === "active" && !libraryState.q ? `<button class="btn" id="empty-new">${icon("plus")}Cadastrar primeira vaga</button>` : ""}</div>`;
+      $("#empty-new", box)?.addEventListener("click", () => openJobEditor(null));
+      return;
+    }
+    box.innerHTML = `<div class="jobs">${jobs.map(jobCard).join("")}</div>`;
+    $$("[data-action]", box).forEach((b) => (b.onclick = () => jobAction(b.dataset.action, Number(b.dataset.id), b)));
+  }
+
+  async function jobAction(action, id, btn) {
+    if (action === "publish") return openPublish({ jobId: id });
+    if (action === "edit") return openJobEditor(id);
+    if (action === "archive" || action === "unarchive") {
+      await withBusy(btn, async () => {
+        await api(`/jobs/${id}/archive`, { method: "POST", body: { archived: action === "archive" } });
+        toast(action === "archive" ? "Vaga arquivada." : "Vaga restaurada.", "success");
+        loadJobs();
+      });
+    }
+    if (action === "delete") {
+      const ok = await confirmDialog({ title: "Excluir vaga", message: "A vaga será removida da biblioteca. O histórico de envios é mantido. Deseja continuar?", confirm: "Excluir", danger: true });
+      if (!ok) return;
+      await withBusy(btn, async () => {
+        await api(`/jobs/${id}`, { method: "DELETE" });
+        toast("Vaga excluída.", "success");
+        loadJobs();
+      });
+    }
+  }
+
+  view._reload = loadJobs;
+  await loadJobs().catch((err) => toast(err.message, "error"));
+}
+
+function jobCard(j) {
+  const badges = [];
+  if (j.next_scheduled_at) badges.push(`<span class="badge brand">${icon("clock").replace("<svg", '<svg width="12" height="12"')} ${esc(fmtDate(j.next_scheduled_at))}</span>`);
+  if (j.times_sent) badges.push(`<span class="badge ok">Publicada ${j.times_sent}x</span>`);
+  else badges.push(`<span class="badge">Nunca publicada</span>`);
+  if (!j.image) badges.push(`<span class="badge warn">Sem imagem</span>`);
+  if (!j.text) badges.push(`<span class="badge warn">Sem texto</span>`);
+  const archived = j.status === "archived";
+  return `
+    <article class="card job">
+      <div class="job-thumb" data-action="edit" data-id="${j.id}">
+        ${j.image ? `<img src="${imgUrl(j.image)}" alt="" loading="lazy">` : `<div class="noimg">${waFormat(j.text.slice(0, 400))}</div>`}
+      </div>
+      <div class="job-body">
+        <h3>${esc(j.title)}</h3>
+        <div class="job-meta">${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa/local não informados")}</div>
+        <div class="job-badges">${badges.join("")}</div>
+      </div>
+      <div class="job-actions">
+        ${archived
+          ? `<button class="btn secondary sm" data-action="unarchive" data-id="${j.id}">${icon("refresh")}Restaurar</button>
+             <button class="btn danger sm" data-action="delete" data-id="${j.id}" title="Excluir">${icon("trash")}</button>`
+          : `<button class="btn sm" data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>
+             <button class="btn secondary sm" data-action="edit" data-id="${j.id}" title="Editar">${icon("edit")}</button>
+             <button class="btn secondary sm" data-action="archive" data-id="${j.id}" title="Arquivar">${icon("archive")}</button>`}
+      </div>
+    </article>`;
+}
+
+function reloadView() {
+  const view = $("#view");
+  if (!view) return;
+  if (view._reload) view._reload();
+  else ROUTES[currentRoute()].render(view);
+}
+
+// ------------------------------------------------------------------ editor de vaga
+async function openJobEditor(id) {
+  let job = { title: "", company: "", location: "", text: "", image: null };
+  if (id) {
+    try {
+      job = await api(`/jobs/${id}`);
+    } catch (err) {
+      return toast(err.message, "error");
+    }
+  }
+  const settings = await loadSettings().catch(() => null);
+  const draft = { ...job };
+  const defaultProvider = settings?.image_provider?.value || "card";
+  const hasOpenAI = settings?.openai_api_key?.isSet;
+
+  const m = openModal(`
+    <div class="modal-head"><h2>${id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-body">
+      <div class="editor">
+        <div>
+          <div class="label" style="margin-bottom:6px">Imagem da vaga</div>
+          <div class="dropzone" id="dz" tabindex="0"></div>
+          <input type="file" id="file" accept="image/*" hidden>
+          <div class="image-actions">
+            <button class="btn secondary sm" id="pick">${icon("upload")}Enviar imagem</button>
+            <button class="btn danger sm hidden" id="rm-img">${icon("trash")}Remover</button>
+          </div>
+          <div class="ai-box" style="margin-top:14px">
+            <div class="label" style="margin-bottom:8px">${icon("sparkles").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Gerar imagem com IA</div>
+            <div class="small muted" style="margin-bottom:10px">Cria uma arte a partir do texto da vaga.</div>
+            <div class="row">
+              <select id="provider" style="flex:1">
+                <option value="card" ${defaultProvider === "card" ? "selected" : ""}>Arte padrão (Claude)</option>
+                <option value="openai" ${defaultProvider === "openai" ? "selected" : ""} ${hasOpenAI ? "" : "disabled"}>Ilustração (OpenAI)${hasOpenAI ? "" : " — configure a chave"}</option>
+              </select>
+              <button class="btn ai sm" id="gen-img">${icon("sparkles")}Gerar</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="field"><label for="title">Título / cargo *</label><input id="title" type="text" value="${esc(draft.title)}" placeholder="Ex.: Auxiliar Administrativo"></div>
+          <div class="grid-2">
+            <div class="field"><label for="company">Empresa</label><input id="company" type="text" value="${esc(draft.company || "")}"></div>
+            <div class="field"><label for="location">Local</label><input id="location" type="text" value="${esc(draft.location || "")}" placeholder="Cidade - UF ou Remoto"></div>
+          </div>
+          <div class="ai-box">
+            <div class="row">
+              <div style="flex:1;min-width:200px">
+                <div class="label">${icon("sparkles").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Texto com IA</div>
+                <div class="small muted" id="ai-text-hint"></div>
+              </div>
+              <button class="btn ai sm" id="gen-text">${icon("sparkles")}<span>Gerar texto</span></button>
+            </div>
+            <input type="text" id="instructions" placeholder="Instruções opcionais (ex.: destacar que é para PCD, tom mais formal…)" style="margin-top:10px">
+          </div>
+          <div class="field">
+            <div class="row"><label for="text">Texto da publicação</label><span class="spacer"></span><span class="small muted" id="count"></span></div>
+            <textarea id="text" rows="12" placeholder="Cole aqui o texto da vaga, ou envie a imagem e gere o texto com IA.">${esc(draft.text)}</textarea>
+            <span class="hint">Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~.</span>
+          </div>
+          <div class="label" style="margin-bottom:6px">Pré-visualização</div>
+          <div class="wa"><div class="wa-bubble" id="preview"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn secondary" data-close>Cancelar</button>
+      <button class="btn secondary" id="save">Salvar na biblioteca</button>
+      <button class="btn" id="save-publish">${icon("send")}Salvar e publicar</button>
+    </div>`);
+  const el = m.el;
+  const f = (s) => $(s, el);
+
+  function syncImage(busyMsg) {
+    const dz = f("#dz");
+    dz.classList.toggle("has-image", Boolean(draft.image));
+    dz.innerHTML = draft.image
+      ? `<img src="${imgUrl(draft.image)}" alt="Imagem da vaga">`
+      : `${icon("image")}<strong style="color:var(--text)">Arraste a imagem da vaga aqui</strong><span class="small">ou clique para escolher (JPG, PNG, WEBP)</span>`;
+    if (busyMsg) dz.insertAdjacentHTML("beforeend", `<div class="busy"><span class="spin"></span>${esc(busyMsg)}</div>`);
+    f("#rm-img").classList.toggle("hidden", !draft.image);
+    f("#pick").innerHTML = `${icon("upload")}${draft.image ? "Trocar imagem" : "Enviar imagem"}`;
+    syncHints();
+    syncPreview();
+  }
+  function syncHints() {
+    const hasText = f("#text").value.trim().length > 0;
+    f("#ai-text-hint").textContent = draft.image
+      ? hasText ? "Reescreve o texto usando a imagem e o texto atual." : "Lê a imagem da vaga e escreve a publicação."
+      : hasText ? "Melhora e formata o texto atual para o WhatsApp." : "Envie uma imagem ou cole um texto para usar a IA.";
+    f("#gen-text").disabled = !draft.image && !hasText;
+    f("#gen-img").disabled = !hasText;
+    f("#gen-img").title = hasText ? "" : "Escreva ou gere o texto primeiro";
+  }
+  function syncPreview() {
+    const text = f("#text").value;
+    f("#count").textContent = `${text.length} caracteres`;
+    f("#preview").innerHTML = `${draft.image ? `<img src="${imgUrl(draft.image)}" alt="">` : ""}<div class="wa-text">${waFormat(text) || '<span class="muted">O texto aparecerá aqui…</span>'}</div><div class="wa-time">agora</div>`;
+  }
+
+  async function uploadFile(file) {
+    if (!file || !file.type.startsWith("image/")) return toast("Escolha um arquivo de imagem.", "error");
+    syncImage("Enviando imagem…");
+    try {
+      const form = new FormData();
+      form.append("image", file);
+      const { image } = await api("/uploads", { method: "POST", form });
+      draft.image = image;
+    } catch (err) {
+      toast(err.message, "error");
+    }
+    syncImage();
+  }
+
+  const dz = f("#dz");
+  dz.onclick = () => f("#file").click();
+  dz.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && f("#file").click();
+  f("#pick").onclick = () => f("#file").click();
+  f("#file").onchange = (e) => uploadFile(e.target.files[0]);
+  dz.ondragover = (e) => {
+    e.preventDefault();
+    dz.classList.add("drag");
+  };
+  dz.ondragleave = () => dz.classList.remove("drag");
+  dz.ondrop = (e) => {
+    e.preventDefault();
+    dz.classList.remove("drag");
+    uploadFile(e.dataTransfer.files[0]);
+  };
+  el.addEventListener("paste", (e) => {
+    const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+    if (item) uploadFile(item.getAsFile());
+  });
+  f("#rm-img").onclick = () => {
+    draft.image = null;
+    syncImage();
+  };
+  f("#text").oninput = () => {
+    syncHints();
+    syncPreview();
+  };
+
+  f("#gen-text").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const current = f("#text").value;
+      const result = await api("/ai/text", {
+        method: "POST",
+        body: { image: draft.image, text: current, instructions: f("#instructions").value },
+      });
+      f("#text").value = result.text;
+      if (!f("#title").value.trim() && result.title) f("#title").value = result.title;
+      if (!f("#company").value.trim() && result.company) f("#company").value = result.company;
+      if (!f("#location").value.trim() && result.location) f("#location").value = result.location;
+      syncHints();
+      syncPreview();
+      toast("Texto gerado! Revise antes de salvar.", "success");
+    }, "Gerando…");
+
+  f("#gen-img").onclick = async (e) => {
+    if (draft.image) {
+      const ok = await confirmDialog({ title: "Substituir imagem?", message: "A imagem atual será substituída pela arte gerada com IA.", confirm: "Gerar nova imagem" });
+      if (!ok) return;
+    }
+    const prev = draft.image;
+    syncImage("Criando a arte da vaga…");
+    const res = await withBusy(e.currentTarget, () =>
+      api("/ai/image", {
+        method: "POST",
+        body: { text: f("#text").value, instructions: f("#instructions").value, provider: f("#provider").value },
+      }), "Gerando…");
+    draft.image = res?.image || prev;
+    if (res && !f("#title").value.trim() && res.card?.headline) f("#title").value = res.card.headline;
+    syncImage();
+    if (res) toast("Imagem gerada!", "success");
+  };
+
+  async function save(btn, thenPublish) {
+    const body = {
+      title: f("#title").value,
+      company: f("#company").value,
+      location: f("#location").value,
+      text: f("#text").value,
+      image: draft.image,
+    };
+    const saved = await withBusy(btn, () =>
+      id ? api(`/jobs/${id}`, { method: "PUT", body }) : api("/jobs", { method: "POST", body })
+    );
+    if (!saved) return;
+    m.close();
+    toast(id ? "Vaga atualizada." : "Vaga adicionada à biblioteca.", "success");
+    reloadView();
+    if (thenPublish) openPublish({ jobId: saved.id });
+  }
+  f("#save").onclick = (e) => save(e.currentTarget, false);
+  f("#save-publish").onclick = (e) => save(e.currentTarget, true);
+
+  syncImage();
+  setTimeout(() => f("#title").focus(), 50);
+}
+
+// ------------------------------------------------------------------ publicar / editar agendamento
+async function openPublish({ jobId, post }) {
+  let job, groups, settings;
+  try {
+    [job, groups, settings] = await Promise.all([
+      jobId ? api(`/jobs/${jobId}`) : Promise.resolve(null),
+      api("/groups"),
+      loadSettings(),
+    ]);
+  } catch (err) {
+    return toast(err.message, "error");
+  }
+  const editing = Boolean(post);
+  const active = groups.filter((g) => g.enabled);
+  const selected = new Set(editing ? post.targets.map((t) => t.group_jid) : active.map((g) => g.jid));
+  // No modo de edição, mostra também grupos já escolhidos que foram desativados depois.
+  const choices = groups.filter((g) => g.enabled || selected.has(g.jid));
+  const draft = {
+    text: editing ? post.text : job.text,
+    image: editing ? post.image : job.image,
+    sendImage: editing ? Boolean(post.send_image) : Boolean(job.image),
+  };
+  const title = editing ? post.job_title : job.title;
+  const footer = settings.append_footer.value === "1" ? settings.message_footer.value : "";
+  const defaultWhen = new Date(Date.now() + 60 * 60000);
+  defaultWhen.setMinutes(0, 0, 0);
+
+  const m = openModal(`
+    <div class="modal-head"><h2>${editing ? "Editar agendamento" : "Publicar vaga"} · ${esc(title)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-body">
+      <div class="publish">
+        <div>
+          <div class="field">
+            <label for="ptext">Texto que será enviado</label>
+            <textarea id="ptext" rows="13">${esc(draft.text)}</textarea>
+            <span class="hint">As alterações valem para este envio.${footer ? " O rodapé padrão é adicionado automaticamente." : ""}</span>
+          </div>
+          ${!editing ? `<label class="check" style="margin-bottom:14px"><input type="checkbox" id="save-text"> Salvar este texto também na vaga da biblioteca</label>` : ""}
+          ${draft.image ? `<label class="check" style="margin-bottom:18px"><input type="checkbox" id="send-image" ${draft.sendImage ? "checked" : ""}> Enviar com a imagem</label>` : `<p class="small muted" style="margin-top:0">Esta vaga não tem imagem — será enviada apenas como texto.</p>`}
+
+          <div class="label" style="margin-bottom:8px">Quando publicar?</div>
+          <div class="when">
+            <label><input type="radio" name="when" value="now" ${editing ? "" : "checked"}><div><strong>Publicar agora</strong><span>Envia imediatamente</span></div></label>
+            <label><input type="radio" name="when" value="later" ${editing ? "checked" : ""}><div><strong>Agendar</strong><span>Escolha data e hora</span></div></label>
+          </div>
+          <div class="field" id="when-field">
+            <input type="datetime-local" id="pwhen" value="${toLocalInput(editing ? post.scheduled_at : defaultWhen)}" min="${toLocalInput(new Date())}">
+          </div>
+
+          <div class="row" style="margin-bottom:8px"><span class="label">Grupos (${choices.length})</span><span class="spacer"></span>
+            ${choices.length ? `<button class="btn ghost sm" id="all">Marcar todos</button><button class="btn ghost sm" id="none">Limpar</button>` : ""}</div>
+          ${choices.length
+            ? `<div class="group-picker">${choices.map((g) => `
+                <label><input type="checkbox" value="${esc(g.jid)}" ${selected.has(g.jid) ? "checked" : ""}>
+                <span style="flex:1">${esc(g.name)}</span>${g.size ? `<span class="small muted">${g.size} membros</span>` : ""}</label>`).join("")}</div>`
+            : `<div class="card card-pad small" style="background:var(--warn-50);border-color:#fde68a">Nenhum grupo ativo. <a href="#/grupos" data-close>Sincronize e ative os grupos</a> antes de publicar.</div>`}
+        </div>
+        <div>
+          <div class="label" style="margin-bottom:6px">Como vai aparecer no grupo</div>
+          <div class="wa"><div class="wa-bubble" id="ppreview"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn secondary" data-close>Cancelar</button>
+      <button class="btn" id="confirm">${icon("send")}<span></span></button>
+    </div>`);
+  const el = m.el;
+  const f = (s) => $(s, el);
+
+  function whenMode() {
+    return $("input[name=when]:checked", el).value;
+  }
+  function sync() {
+    const text = f("#ptext").value;
+    const withImage = draft.image && (f("#send-image")?.checked ?? false);
+    let full = text.trim();
+    if (footer && !full.includes(footer.trim())) full = `${full}\n\n${footer.trim()}`;
+    f("#ppreview").innerHTML = `${withImage ? `<img src="${imgUrl(draft.image)}" alt="">` : ""}<div class="wa-text">${waFormat(full)}</div><div class="wa-time">${whenMode() === "now" ? "agora" : esc(fmtDate(new Date(f("#pwhen").value)))}</div>`;
+    f("#when-field").classList.toggle("hidden", whenMode() !== "later");
+    const count = $$(".group-picker input:checked", el).length;
+    f("#confirm span").textContent = whenMode() === "now"
+      ? `Publicar agora em ${count} grupo${count === 1 ? "" : "s"}`
+      : editing ? "Salvar agendamento" : `Agendar para ${count} grupo${count === 1 ? "" : "s"}`;
+    f("#confirm").disabled = count === 0;
+  }
+  el.addEventListener("input", sync);
+  el.addEventListener("change", sync);
+  f("#all")?.addEventListener("click", () => { $$(".group-picker input", el).forEach((c) => (c.checked = true)); sync(); });
+  f("#none")?.addEventListener("click", () => { $$(".group-picker input", el).forEach((c) => (c.checked = false)); sync(); });
+
+  f("#confirm").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const mode = whenMode();
+      let scheduled_at = null;
+      if (mode === "later") {
+        const d = new Date(f("#pwhen").value);
+        if (Number.isNaN(d.getTime())) throw new Error("Escolha a data e hora do agendamento.");
+        scheduled_at = d.toISOString();
+      }
+      const body = {
+        text: f("#ptext").value,
+        send_image: Boolean(draft.image && f("#send-image")?.checked),
+        group_jids: $$(".group-picker input:checked", el).map((c) => c.value),
+        scheduled_at,
+      };
+      if (editing) {
+        await api(`/posts/${post.id}`, { method: "PUT", body });
+        if (mode === "now") await api(`/posts/${post.id}/send-now`, { method: "POST" }).catch(() => {});
+      } else {
+        await api("/posts", { method: "POST", body: { ...body, job_id: job.id, save_text_to_job: f("#save-text")?.checked } });
+      }
+      m.close();
+      toast(mode === "now" ? "Enviando para os grupos… acompanhe no histórico." : "Publicação agendada!", "success");
+      reloadView();
+    });
+
+  sync();
+}
+
+// ------------------------------------------------------------------ agendamentos e histórico
+const STATUS = {
+  scheduled: ["Agendada", "brand"],
+  sending: ["Enviando", "info"],
+  sent: ["Enviada", "ok"],
+  partial: ["Parcial", "warn"],
+  failed: ["Falhou", "danger"],
+  canceled: ["Cancelada", ""],
+};
+const TARGET_STATUS = { pending: ["", ""], sent: ["✓", "ok"], failed: ["✕", "danger"] };
+
+function postRow(p, history) {
+  const [label, cls] = STATUS[p.status] || [p.status, ""];
+  const failed = p.targets.filter((t) => t.status === "failed");
+  return `
+    <article class="card post">
+      <div class="post-thumb">${p.image && p.send_image ? `<img src="${imgUrl(p.image)}" alt="" loading="lazy">` : icon("send")}</div>
+      <div style="min-width:0">
+        <div class="row" style="gap:8px"><h3>${esc(p.job_title)}</h3><span class="badge ${cls}">${label}</span></div>
+        <div class="post-when">${history
+          ? `${p.status === "canceled" ? "Cancelada em" : "Concluída em"} ${fmtDate(p.finished_at || p.scheduled_at)}`
+          : `${icon("calendar").replace("<svg", '<svg width="14" height="14" style="vertical-align:-2px"')} ${fmtDate(p.scheduled_at)} <span class="muted" style="font-weight:500">(${esc(fmtRelative(p.scheduled_at))})</span>`}</div>
+        <div class="post-text">${esc(p.text)}</div>
+        <div class="post-targets">${p.targets.map((t) => {
+          const [mark, tcls] = TARGET_STATUS[t.status] || ["", ""];
+          return `<span class="badge ${history ? tcls : ""}" title="${esc(t.error || "")}">${mark ? `${mark} ` : ""}${esc(t.group_name)}</span>`;
+        }).join("")}</div>
+        ${history && failed.length ? failed.map((t) => `<div class="target-error"><strong>${esc(t.group_name)}:</strong> ${esc(t.error)}</div>`).join("") : ""}
+        <div class="small muted" style="margin-top:6px">${p.created_by_name ? `Por ${esc(p.created_by_name)}` : ""}</div>
+      </div>
+      <div class="post-actions">
+        ${p.status === "scheduled" ? `
+          <button class="btn sm" data-act="now" data-id="${p.id}">${icon("zap")}Enviar agora</button>
+          <button class="btn secondary sm" data-act="edit" data-id="${p.id}">${icon("edit")}Editar</button>
+          <button class="btn danger sm" data-act="cancel" data-id="${p.id}">${icon("x")}Cancelar</button>` : ""}
+        ${["failed", "partial"].includes(p.status) ? `<button class="btn sm" data-act="retry" data-id="${p.id}">${icon("refresh")}Reenviar falhas</button>` : ""}
+        ${history && p.job_id ? `<button class="btn secondary sm" data-act="again" data-id="${p.id}">${icon("send")}Publicar de novo</button>` : ""}
+        ${history ? `<button class="btn ghost sm" data-act="delete" data-id="${p.id}">${icon("trash")}Remover</button>` : ""}
+      </div>
+    </article>`;
+}
+
+async function renderPostList(view, history) {
+  view.innerHTML = `<div class="muted">Carregando…</div>`;
+  let timer;
+  async function load() {
+    const posts = await api(`/posts${history ? "?view=history" : ""}`);
+    if (!view.isConnected) return;
+    if (!posts.length) {
+      view.innerHTML = `<div class="card empty">${icon(history ? "history" : "clock")}<h3>${history ? "Nenhum envio ainda" : "Nada agendado"}</h3>
+        <p>${history ? "As publicações enviadas aparecerão aqui." : "Abra a biblioteca e clique em Publicar para agendar uma vaga."}</p>
+        ${history ? "" : `<a class="btn" href="#/vagas">${icon("library")}Ir para a biblioteca</a>`}</div>`;
+    } else {
+      view.innerHTML = `<div class="posts">${posts.map((p) => postRow(p, history)).join("")}</div>`;
+    }
+    $$("[data-act]", view).forEach((b) => (b.onclick = () => act(b.dataset.act, Number(b.dataset.id), b, posts)));
+    // Atualiza sozinho enquanto houver envios em andamento.
+    clearTimeout(timer);
+    if (posts.some((p) => p.status === "sending") || (!history && posts.some((p) => new Date(p.scheduled_at) <= new Date(Date.now() + 60000)))) {
+      timer = setTimeout(() => view.isConnected && load(), 5000);
+    }
+  }
+  async function act(action, id, btn, posts) {
+    const post = posts.find((p) => p.id === id);
+    if (action === "edit") return openPublish({ post });
+    if (action === "again") return openPublish({ jobId: post.job_id });
+    if (action === "cancel") {
+      if (!(await confirmDialog({ title: "Cancelar publicação", message: `A publicação de "${post.job_title}" não será enviada.`, confirm: "Cancelar publicação", danger: true }))) return;
+    }
+    if (action === "delete") {
+      if (!(await confirmDialog({ title: "Remover do histórico", message: "Este registro de envio será apagado.", confirm: "Remover", danger: true }))) return;
+    }
+    await withBusy(btn, async () => {
+      if (action === "now") await api(`/posts/${id}/send-now`, { method: "POST" });
+      if (action === "cancel") await api(`/posts/${id}/cancel`, { method: "POST" });
+      if (action === "retry") await api(`/posts/${id}/retry`, { method: "POST" });
+      if (action === "delete") await api(`/posts/${id}`, { method: "DELETE" });
+      const msgs = { now: "Enviando agora…", cancel: "Publicação cancelada.", retry: "Reenviando para os grupos com falha…", delete: "Registro removido." };
+      toast(msgs[action], "success");
+      if (action === "retry" || action === "now") {
+        setTimeout(load, 1500);
+      } else load();
+    });
+  }
+  view._reload = load;
+  await load().catch((err) => toast(err.message, "error"));
+}
+
+function renderScheduled(view) {
+  return renderPostList(view, false);
+}
+function renderHistory(view) {
+  return renderPostList(view, true);
+}
+
+// ------------------------------------------------------------------ grupos
+async function renderGroups(view) {
+  view.innerHTML = `
+    <div class="toolbar">
+      <p class="muted" style="margin:0;flex:1;min-width:240px">Sincronize os grupos em que o número da Evolution API participa e ative aqueles onde as vagas podem ser publicadas.</p>
+      <button class="btn" id="sync">${icon("refresh")}Sincronizar grupos</button>
+    </div>
+    <div class="card" id="glist"><div class="card-pad muted">Carregando…</div></div>`;
+  const render = (groups) => {
+    const box = $("#glist", view);
+    if (!groups.length) {
+      box.innerHTML = `<div class="empty">${icon("groups")}<h3>Nenhum grupo carregado</h3><p>Configure a Evolution API e clique em <strong>Sincronizar grupos</strong>.</p></div>`;
+      return;
+    }
+    box.innerHTML = `<div class="list">${groups.map((g) => `
+      <div class="list-item">
+        <div class="avatar">${esc((g.name || "?").trim().charAt(0).toUpperCase())}</div>
+        <div class="grow"><div class="title">${esc(g.name)}</div><div class="small muted">${g.size ? `${g.size} membros · ` : ""}${esc(g.jid)}</div></div>
+        <button class="btn ghost sm" data-test="${esc(g.jid)}" title="Enviar mensagem de teste">Testar</button>
+        <label class="switch" title="Disponível para publicação"><input type="checkbox" data-jid="${esc(g.jid)}" ${g.enabled ? "checked" : ""}><span></span></label>
+      </div>`).join("")}</div>`;
+    $$("[data-jid]", box).forEach((c) => (c.onchange = async () => {
+      try {
+        await api(`/groups/${encodeURIComponent(c.dataset.jid)}`, { method: "PUT", body: { enabled: c.checked } });
+        toast(c.checked ? "Grupo ativado para publicações." : "Grupo desativado.", "success");
+      } catch (err) {
+        c.checked = !c.checked;
+        toast(err.message, "error");
+      }
+    }));
+    $$("[data-test]", box).forEach((b) => (b.onclick = async () => {
+      if (!(await confirmDialog({ title: "Mensagem de teste", message: "Uma mensagem curta de teste será enviada neste grupo. Continuar?", confirm: "Enviar teste" }))) return;
+      withBusy(b, async () => {
+        await api(`/groups/${encodeURIComponent(b.dataset.test)}/test`, { method: "POST" });
+        toast("Mensagem de teste enviada!", "success");
+      });
+    }));
+  };
+  $("#sync", view).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const groups = await api("/groups/sync", { method: "POST" });
+      render(groups);
+      toast(`${groups.length} grupo(s) sincronizado(s).`, "success");
+    }, "Sincronizando…");
+  render(await api("/groups"));
+}
+
+// ------------------------------------------------------------------ configurações
+async function renderSettings(view) {
+  const s = await loadSettings(true);
+  const input = (key, label, { type = "text", placeholder = "", hint = "" } = {}) => {
+    const item = s[key];
+    return `<div class="field"><label for="s-${key}">${label}</label>
+      <input id="s-${key}" name="${key}" type="${type}" value="${esc(item.value)}" placeholder="${esc(placeholder)}" ${item.fromEnv ? "disabled" : ""} autocomplete="off">
+      ${item.fromEnv ? '<span class="env-note">Definido por variável de ambiente no servidor.</span>' : hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
+  };
+  view.innerHTML = `
+    <form id="settings-form">
+      <div class="settings-grid">
+        <section class="card card-pad">
+          <h2>Evolution API</h2>
+          <p>Conexão com o WhatsApp usado para publicar nos grupos.</p>
+          ${input("evolution_url", "URL da Evolution API", { type: "url", placeholder: "https://evolution.seudominio.com" })}
+          ${input("evolution_api_key", "API Key", { type: "password", hint: "Chave global ou a chave da instância." })}
+          <div class="grid-2">
+            ${input("evolution_instance", "Nome da instância", { placeholder: "minha-instancia" })}
+            <div class="field"><label for="s-evolution_version">Versão</label>
+              <select id="s-evolution_version" name="evolution_version" ${s.evolution_version.fromEnv ? "disabled" : ""}>
+                <option value="v2" ${s.evolution_version.value === "v2" ? "selected" : ""}>v2 (recomendada)</option>
+                <option value="v1" ${s.evolution_version.value === "v1" ? "selected" : ""}>v1</option>
+              </select></div>
+          </div>
+          <div class="row"><button type="button" class="btn secondary sm" id="test-evo">${icon("zap")}Testar conexão</button><span class="small" id="evo-result"></span></div>
+        </section>
+
+        <section class="card card-pad">
+          <h2>Inteligência artificial</h2>
+          <p>Usada para gerar o texto a partir da imagem e a arte a partir do texto.</p>
+          ${input("anthropic_api_key", "Chave da Anthropic (Claude)", { type: "password", hint: 'Obrigatória para a IA. Crie em <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>.' })}
+          ${input("openai_api_key", "Chave da OpenAI (opcional)", { type: "password", hint: "Habilita o gerador de ilustrações da OpenAI (gpt-image-1)." })}
+          <div class="field"><label for="s-image_provider">Gerador de imagem padrão</label>
+            <select id="s-image_provider" name="image_provider" ${s.image_provider.fromEnv ? "disabled" : ""}>
+              <option value="card" ${s.image_provider.value === "card" ? "selected" : ""}>Arte padrão da marca (Claude + modelo)</option>
+              <option value="openai" ${s.image_provider.value === "openai" ? "selected" : ""}>Ilustração com IA (OpenAI)</option>
+            </select></div>
+        </section>
+
+        <section class="card card-pad">
+          <h2>Marca e mensagens</h2>
+          <p>Aparência das artes geradas e rodapé das publicações.</p>
+          ${input("brand_name", "Nome exibido nas artes")}
+          <div class="field"><label for="s-brand_color">Cor principal das artes</label>
+            <div class="row"><input type="color" id="color-pick" value="${esc(s.brand_color.value)}"><input id="s-brand_color" name="brand_color" type="text" value="${esc(s.brand_color.value)}" style="max-width:140px"></div></div>
+          <div class="field"><label for="s-message_footer">Rodapé das mensagens</label>
+            <textarea id="s-message_footer" name="message_footer" rows="3">${esc(s.message_footer.value)}</textarea></div>
+          <label class="check"><input type="checkbox" id="s-append_footer" ${s.append_footer.value === "1" ? "checked" : ""}> Adicionar o rodapé automaticamente em todas as publicações</label>
+        </section>
+
+        <section class="card card-pad">
+          <h2>Minha senha</h2>
+          <p>Altere a senha do seu acesso.</p>
+          <div class="field"><label for="cur-pass">Senha atual</label><input id="cur-pass" type="password" autocomplete="current-password"></div>
+          <div class="field"><label for="new-pass">Nova senha</label><input id="new-pass" type="password" autocomplete="new-password" minlength="8"></div>
+          <button type="button" class="btn secondary sm" id="change-pass">Alterar senha</button>
+        </section>
+      </div>
+      <div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn" type="submit">${icon("check")}Salvar configurações</button></div>
+    </form>`;
+
+  $("#color-pick", view).oninput = (e) => ($("#s-brand_color", view).value = e.target.value);
+  $("#s-brand_color", view).oninput = (e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && ($("#color-pick", view).value = e.target.value);
+
+  $("#settings-form", view).onsubmit = (e) => {
+    e.preventDefault();
+    const body = {};
+    $$("input[name], select[name], textarea[name]", e.target).forEach((i) => !i.disabled && (body[i.name] = i.value));
+    body.append_footer = $("#s-append_footer", view).checked ? "1" : "0";
+    withBusy(e.submitter, async () => {
+      state.settings = await api("/settings", { method: "PUT", body });
+      toast("Configurações salvas.", "success");
+      refreshStatus();
+      renderSettings(view);
+    });
+  };
+  $("#test-evo", view).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const r = await api("/evolution/status");
+      const out = $("#evo-result", view);
+      out.style.color = r.ok ? "var(--ok)" : "var(--danger)";
+      out.textContent = r.ok ? "Conectado ✓" : r.error || `Estado da instância: ${r.state}. Salve as configurações antes de testar.`;
+      refreshStatus();
+    });
+  $("#change-pass", view).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      await api("/me/password", { method: "PUT", body: { current: $("#cur-pass", view).value, password: $("#new-pass", view).value } });
+      $("#cur-pass", view).value = $("#new-pass", view).value = "";
+      toast("Senha alterada.", "success");
+    });
+}
+
+// ------------------------------------------------------------------ administradores
+async function renderAdmins(view) {
+  const admins = await api("/admins");
+  view.innerHTML = `
+    <div class="grid-2" style="align-items:start;gap:20px">
+      <section class="card">
+        <div class="card-pad" style="padding-bottom:6px"><h2 style="font-size:16px">Administradores (${admins.length})</h2></div>
+        <div class="list">${admins.map((a) => `
+          <div class="list-item">
+            <div class="avatar">${esc(a.name.charAt(0).toUpperCase())}</div>
+            <div class="grow"><div class="title">${esc(a.name)}${a.id === state.admin.id ? ' <span class="badge brand">você</span>' : ""}</div><div class="small muted">${esc(a.email)}</div></div>
+            ${a.id !== state.admin.id ? `<button class="btn ghost sm" data-del="${a.id}" data-name="${esc(a.name)}">${icon("trash")}</button>` : ""}
+          </div>`).join("")}</div>
+      </section>
+      <section class="card card-pad">
+        <h2 style="font-size:16px;margin-bottom:4px">Novo administrador</h2>
+        <p class="muted small" style="margin:0 0 16px">Administradores têm acesso total ao painel.</p>
+        <form id="admin-form">
+          <div class="field"><label for="a-name">Nome</label><input id="a-name" name="name" type="text" required></div>
+          <div class="field"><label for="a-email">E-mail</label><input id="a-email" name="email" type="email" required autocomplete="off"></div>
+          <div class="field"><label for="a-pass">Senha inicial</label><input id="a-pass" name="password" type="password" required minlength="8" autocomplete="new-password"><span class="hint">Mínimo de 8 caracteres. Peça para a pessoa trocar no primeiro acesso.</span></div>
+          <button class="btn" type="submit">${icon("plus")}Adicionar</button>
+        </form>
+      </section>
+    </div>`;
+  $("#admin-form", view).onsubmit = (e) => {
+    e.preventDefault();
+    withBusy(e.submitter, async () => {
+      await api("/admins", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
+      toast("Administrador adicionado.", "success");
+      renderAdmins(view);
+    });
+  };
+  $$("[data-del]", view).forEach((b) => (b.onclick = async () => {
+    if (!(await confirmDialog({ title: "Remover administrador", message: `${b.dataset.name} perderá o acesso ao painel.`, confirm: "Remover", danger: true }))) return;
+    withBusy(b, async () => {
+      await api(`/admins/${b.dataset.del}`, { method: "DELETE" });
+      toast("Administrador removido.", "success");
+      renderAdmins(view);
+    });
+  }));
+}
+
+boot();

@@ -1,0 +1,13 @@
+services:
+  central-vaga-certa:
+    build: .
+    container_name: central-vaga-certa
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Sao_Paulo
+    volumes:
+      - ./data:/app/data

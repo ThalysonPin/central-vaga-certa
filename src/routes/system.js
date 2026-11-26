@@ -1,0 +1,130 @@
+import { Router } from "express";
+import { db, nowIso } from "../db.js";
+import { hashPassword, verifyPassword } from "../auth.js";
+import { validateAdmin } from "./auth.js";
+import { SETTINGS, publicSettings, setSetting } from "../settings.js";
+import { connectionState, fetchGroups, sendText } from "../services/evolution.js";
+
+const router = Router();
+
+// --- Sessão / perfil -------------------------------------------------------
+router.get("/me", (req, res) => res.json(req.admin));
+
+router.put("/me/password", (req, res) => {
+  const { current, password } = req.body || {};
+  const admin = db.prepare("SELECT * FROM admins WHERE id = ?").get(req.admin.id);
+  if (!verifyPassword(String(current || ""), admin.password_hash)) {
+    return res.status(400).json({ error: "Senha atual incorreta." });
+  }
+  if (!password || String(password).length < 8) {
+    return res.status(400).json({ error: "A nova senha deve ter pelo menos 8 caracteres." });
+  }
+  db.prepare("UPDATE admins SET password_hash = ? WHERE id = ?").run(hashPassword(password), admin.id);
+  res.json({ ok: true });
+});
+
+// --- Administradores -------------------------------------------------------
+router.get("/admins", (req, res) => {
+  res.json(db.prepare("SELECT id, name, email, created_at FROM admins ORDER BY name").all());
+});
+
+router.post("/admins", (req, res) => {
+  const error = validateAdmin(req.body || {});
+  if (error) return res.status(400).json({ error });
+  const { name, email, password } = req.body;
+  try {
+    db.prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)").run(
+      name.trim(),
+      email.trim(),
+      hashPassword(password)
+    );
+  } catch (err) {
+    if (String(err.message).includes("UNIQUE")) return res.status(409).json({ error: "Já existe um administrador com este e-mail." });
+    throw err;
+  }
+  res.status(201).json({ ok: true });
+});
+
+router.delete("/admins/:id", (req, res) => {
+  if (Number(req.params.id) === req.admin.id) return res.status(400).json({ error: "Você não pode remover a si mesmo." });
+  const info = db.prepare("DELETE FROM admins WHERE id = ?").run(req.params.id);
+  if (!info.changes) return res.status(404).json({ error: "Administrador não encontrado." });
+  res.json({ ok: true });
+});
+
+// --- Configurações ---------------------------------------------------------
+router.get("/settings", (req, res) => res.json(publicSettings()));
+
+router.put("/settings", (req, res) => {
+  const body = req.body || {};
+  for (const [key, def] of Object.entries(SETTINGS)) {
+    if (!(key in body)) continue;
+    let value = body[key] == null ? "" : String(body[key]).trim();
+    if (def.secret && value.includes("••••")) continue; // valor mascarado: não alterado
+    if (key === "evolution_url") value = value.replace(/\/+$/, "");
+    if (key === "brand_color" && value && !/^#[0-9a-f]{6}$/i.test(value)) {
+      return res.status(400).json({ error: "Cor inválida. Use o formato #RRGGBB." });
+    }
+    setSetting(key, value);
+  }
+  res.json(publicSettings());
+});
+
+// --- Evolution API / grupos ------------------------------------------------
+router.get("/evolution/status", async (req, res) => {
+  try {
+    const { state } = await connectionState();
+    res.json({ ok: state === "open", state });
+  } catch (err) {
+    res.json({ ok: false, state: "erro", error: err.message });
+  }
+});
+
+router.get("/groups", (req, res) => {
+  res.json(db.prepare("SELECT * FROM wa_groups ORDER BY enabled DESC, name COLLATE NOCASE").all());
+});
+
+router.post("/groups/sync", async (req, res) => {
+  const groups = await fetchGroups();
+  const upsert = db.prepare(
+    `INSERT INTO wa_groups (jid, name, size, updated_at) VALUES (@jid, @name, @size, @now)
+     ON CONFLICT(jid) DO UPDATE SET name = excluded.name, size = excluded.size, updated_at = excluded.updated_at`
+  );
+  db.transaction(() => {
+    for (const g of groups) upsert.run({ ...g, now: nowIso() });
+    // Grupos dos quais a instância saiu deixam de ficar disponíveis para envio.
+    const jids = new Set(groups.map((g) => g.jid));
+    for (const row of db.prepare("SELECT jid FROM wa_groups").all()) {
+      if (!jids.has(row.jid)) db.prepare("DELETE FROM wa_groups WHERE jid = ?").run(row.jid);
+    }
+  })();
+  res.json(db.prepare("SELECT * FROM wa_groups ORDER BY enabled DESC, name COLLATE NOCASE").all());
+});
+
+router.put("/groups/:jid", (req, res) => {
+  const info = db.prepare("UPDATE wa_groups SET enabled = ? WHERE jid = ?").run(req.body?.enabled ? 1 : 0, req.params.jid);
+  if (!info.changes) return res.status(404).json({ error: "Grupo não encontrado." });
+  res.json({ ok: true });
+});
+
+router.post("/groups/:jid/test", async (req, res) => {
+  const group = db.prepare("SELECT * FROM wa_groups WHERE jid = ?").get(req.params.jid);
+  if (!group) return res.status(404).json({ error: "Grupo não encontrado." });
+  await sendText(group.jid, "✅ Teste de conexão da *Central Vaga Certa*. Pode ignorar esta mensagem.");
+  res.json({ ok: true });
+});
+
+// --- Painel ----------------------------------------------------------------
+router.get("/dashboard", (req, res) => {
+  const one = (sql, ...p) => db.prepare(sql).get(...p).n;
+  const since = new Date(Date.now() - 7 * 86400_000).toISOString();
+  res.json({
+    jobs: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active'"),
+    scheduled: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('scheduled','sending')"),
+    sentWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('sent','partial') AND finished_at >= ?", since),
+    failedWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('failed','partial') AND finished_at >= ?", since),
+    groups: one("SELECT COUNT(*) AS n FROM wa_groups WHERE enabled = 1"),
+  });
+});
+
+export default router;

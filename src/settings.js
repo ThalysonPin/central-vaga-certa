@@ -1,0 +1,63 @@
+import { db } from "./db.js";
+
+/**
+ * Configurações editáveis pelo painel. Variáveis de ambiente, quando definidas,
+ * têm prioridade e não podem ser alteradas pela interface.
+ */
+export const SETTINGS = {
+  evolution_url: { env: "EVOLUTION_API_URL", secret: false, default: "" },
+  evolution_api_key: { env: "EVOLUTION_API_KEY", secret: true, default: "" },
+  evolution_instance: { env: "EVOLUTION_INSTANCE", secret: false, default: "" },
+  evolution_version: { env: "EVOLUTION_API_VERSION", secret: false, default: "v2" },
+  anthropic_api_key: { env: "ANTHROPIC_API_KEY", secret: true, default: "" },
+  openai_api_key: { env: "OPENAI_API_KEY", secret: true, default: "" },
+  image_provider: { env: "IMAGE_PROVIDER", secret: false, default: "card" }, // card | openai
+  brand_name: { env: null, secret: false, default: "Central Vaga Certa" },
+  brand_color: { env: null, secret: false, default: "#0f766e" },
+  message_footer: {
+    env: null,
+    secret: false,
+    default: "📢 *Central Vaga Certa* — compartilhe com quem está procurando emprego!",
+  },
+  append_footer: { env: null, secret: false, default: "1" },
+};
+
+const getStmt = db.prepare("SELECT value FROM settings WHERE key = ?");
+const setStmt = db.prepare(
+  "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+);
+
+export function getSetting(key) {
+  const def = SETTINGS[key];
+  if (!def) throw new Error(`Configuração desconhecida: ${key}`);
+  if (def.env && process.env[def.env]) return process.env[def.env];
+  const row = getStmt.get(key);
+  return row && row.value !== null ? row.value : def.default;
+}
+
+export function setSetting(key, value) {
+  if (!SETTINGS[key]) throw new Error(`Configuração desconhecida: ${key}`);
+  setStmt.run(key, value ?? "");
+}
+
+function mask(value) {
+  if (!value) return "";
+  if (value.length <= 8) return "••••";
+  return `${value.slice(0, 4)}••••${value.slice(-4)}`;
+}
+
+/** Visão segura das configurações para o painel (segredos mascarados). */
+export function publicSettings() {
+  const out = {};
+  for (const [key, def] of Object.entries(SETTINGS)) {
+    const value = getSetting(key);
+    const fromEnv = Boolean(def.env && process.env[def.env]);
+    out[key] = {
+      value: def.secret ? mask(value) : value,
+      isSet: Boolean(value),
+      secret: def.secret,
+      fromEnv,
+    };
+  }
+  return out;
+}
