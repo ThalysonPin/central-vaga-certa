@@ -93,6 +93,45 @@ router.post("/images/enhance", async (req, res) => {
 
 // --- Biblioteca de vagas ---------------------------------------------------
 const STATUSES = ["review", "active", "archived"];
+const STATUS_LABEL = { review: "Para revisar", active: "Aprovada", archived: "Arquivada" };
+
+const SORTS = {
+  updated: "j.updated_at DESC",
+  schedule: "next_scheduled_at IS NULL, next_scheduled_at ASC, j.updated_at DESC",
+  sent: "last_sent_at IS NULL, last_sent_at DESC, j.updated_at DESC",
+  created: "j.created_at DESC",
+};
+
+/**
+ * Muda o status da vaga. Só vagas aprovadas podem ser enviadas, então tirar uma vaga de
+ * "Aprovada" exige cancelar os agendamentos dela (o painel pede confirmação antes).
+ * Retorna null em caso de sucesso ou { status, body } com o erro a responder.
+ */
+function changeStatus(job, status, cancelSchedules) {
+  if (!STATUSES.includes(status)) return { status: 400, body: { error: "Status inválido." } };
+  if (status === job.status) return null;
+  const scheduled = db
+    .prepare("SELECT COUNT(*) AS n FROM posts WHERE job_id = ? AND status = 'scheduled'")
+    .get(job.id).n;
+  if (status !== "active" && scheduled) {
+    if (!cancelSchedules) {
+      return {
+        status: 409,
+        body: {
+          error: `Esta vaga tem ${scheduled} publicação(ões) agendada(s). Para mudar para "${STATUS_LABEL[status]}", elas serão canceladas.`,
+          needs_confirm: true,
+          scheduled,
+        },
+      };
+    }
+    db.prepare("UPDATE posts SET status = 'canceled', finished_at = ? WHERE job_id = ? AND status = 'scheduled'").run(
+      nowIso(),
+      job.id
+    );
+  }
+  db.prepare("UPDATE jobs SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), job.id);
+  return null;
+}
 
 router.get("/jobs/counts", (req, res) => {
   const rows = db.prepare("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").all();
@@ -111,14 +150,19 @@ router.get("/jobs", (req, res) => {
     const like = `%${q}%`;
     params.push(like, like, like, like);
   }
-  res.json(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY j.updated_at DESC`).all(...params));
+  const order = SORTS[req.query.sort] || SORTS.updated;
+  res.json(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY ${order}`).all(...params));
 });
 
 router.get("/jobs/:id", (req, res) => {
   const job = db.prepare(`${JOB_LIST_SQL} WHERE j.id = ?`).get(req.params.id);
   if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
   job.posts = db
-    .prepare("SELECT id, status, scheduled_at, finished_at FROM posts WHERE job_id = ? ORDER BY scheduled_at DESC LIMIT 20")
+    .prepare(
+      `SELECT p.id, p.status, p.scheduled_at, p.finished_at,
+         (SELECT COUNT(*) FROM post_targets t WHERE t.post_id = p.id) AS groups
+       FROM posts p WHERE p.job_id = ? ORDER BY (p.status = 'scheduled') DESC, p.scheduled_at DESC LIMIT 20`
+    )
     .all(job.id);
   res.json(job);
 });
@@ -146,12 +190,14 @@ router.put("/jobs/:id", async (req, res) => {
     current.image === data.image && current.text === data.text
       ? { image_hash: current.image_hash, text_hash: current.text_hash }
       : await jobHashes(data.image, data.text).then(({ buffer, ...h }) => h);
-  // "approve: true" no corpo salva e aprova de uma vez (vagas vindas do Instagram).
-  const status = req.body?.approve && current.status === "review" ? "active" : current.status;
+  // "status" muda o status junto com o salvamento; "approve: true" é o atalho de aprovar.
+  const wanted = req.body?.approve ? "active" : req.body?.status || current.status;
+  const failure = changeStatus(current, wanted, req.body?.cancel_schedules);
+  if (failure) return res.status(failure.status).json(failure.body);
   db.prepare(
     `UPDATE jobs SET title=@title, company=@company, location=@location, text=@text, image=@image,
-       image_hash=@image_hash, text_hash=@text_hash, status=@status, updated_at=@now WHERE id=@id`
-  ).run({ ...data, ...hashes, status, now: nowIso(), id: current.id });
+       image_hash=@image_hash, text_hash=@text_hash, updated_at=@now WHERE id=@id`
+  ).run({ ...data, ...hashes, now: nowIso(), id: current.id });
   if (current.image && current.image !== data.image) deleteImageIfUnused(db, current.image);
   res.json(db.prepare("SELECT * FROM jobs WHERE id = ?").get(current.id));
 });
@@ -164,12 +210,19 @@ router.post("/jobs/:id/approve", (req, res) => {
   res.json({ ok: true });
 });
 
+router.post("/jobs/:id/status", (req, res) => {
+  const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(req.params.id);
+  if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
+  const failure = changeStatus(job, req.body?.status, req.body?.cancel_schedules);
+  if (failure) return res.status(failure.status).json(failure.body);
+  res.json({ ok: true, status: req.body.status });
+});
+
 router.post("/jobs/:id/archive", (req, res) => {
-  const archived = req.body?.archived !== false;
-  const info = db
-    .prepare("UPDATE jobs SET status = ?, updated_at = ? WHERE id = ?")
-    .run(archived ? "archived" : "active", nowIso(), req.params.id);
-  if (!info.changes) return res.status(404).json({ error: "Vaga não encontrada." });
+  const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(req.params.id);
+  if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
+  const failure = changeStatus(job, req.body?.archived === false ? "active" : "archived", req.body?.cancel_schedules);
+  if (failure) return res.status(failure.status).json(failure.body);
   res.json({ ok: true });
 });
 

@@ -304,3 +304,24 @@ input[type=color] { width: 48px; height: 40px; border: 1px solid #cbd5e1; border
 .help code { background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; padding: 0 4px; font-size: 12px; }
 @media (max-width: 1000px) { .ig-grid { grid-template-columns: 1fr; } }
 .dup-banner { padding: 11px 14px; margin-bottom: 18px; border-radius: 12px; background: var(--danger-50); border: 1px solid #fecaca; font-size: 14px; }
+
+/* ---------- Status, ordenação e agendamentos da vaga ---------- */
+.sort-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); margin-left: auto; }
+.sort-label select { width: auto; padding: 7px 10px; font-size: 13.5px; }
+.job-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 8px; }
+.status-select { width: auto; font-size: 12px; font-weight: 700; padding: 3px 24px 3px 9px; border-radius: 999px; border: 1px solid var(--border); background-color: var(--surface-2); cursor: pointer; }
+.status-select.review { background-color: var(--warn-50); color: var(--warn); border-color: #fde68a; }
+.status-select.active { background-color: var(--ok-50); color: var(--ok); border-color: #bbf7d0; }
+.status-select.archived { color: var(--muted); }
+.badge-btn { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+.badge-btn:hover { filter: brightness(.96); text-decoration: underline; }
+.sched-box { border: 1px solid var(--border); border-radius: 12px; padding: 4px 12px; }
+.sched-item { display: flex; align-items: center; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.sched-item:last-child { border-bottom: 0; }
+.sched-item .grow { flex: 1; min-width: 180px; }
+.sched-when { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sched-when .muted { font-weight: 500; white-space: nowrap; }
+.sched-when svg { width: 15px; height: 15px; color: var(--brand); }
+.foot-status { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #334155; margin-right: auto; }
+.foot-status select { width: auto; padding: 7px 10px; font-size: 13.5px; }
+@media (max-width: 760px) { .sort-label { margin-left: 0; } .foot-status { width: 100%; } }

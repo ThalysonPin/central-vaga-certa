@@ -56,7 +56,10 @@ router.post("/posts", (req, res) => {
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(body.job_id);
   if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
   if (job.status === "review") {
-    return res.status(409).json({ error: "Esta vaga veio do Instagram e ainda não foi revisada. Aprove-a antes de publicar." });
+    return res.status(409).json({ error: "Esta vaga ainda não foi revisada. Aprove-a antes de publicar." });
+  }
+  if (job.status !== "active") {
+    return res.status(409).json({ error: "Esta vaga está arquivada. Restaure-a antes de publicar." });
   }
 
   const text = String(body.text ?? job.text ?? "").trim();

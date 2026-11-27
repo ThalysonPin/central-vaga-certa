@@ -89,7 +89,7 @@ async function api(path, { method = "GET", body, form } = {}) {
     renderAuth();
     throw new Error(data.error || "Sessão expirada.");
   }
-  if (!res.ok) throw new Error(data.error || `Erro ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Erro ${res.status}`), { status: res.status, data });
   return data;
 }
 
@@ -130,6 +130,111 @@ function confirmDialog({ title, message, confirm = "Confirmar", danger = false }
       m.close(true);
     };
   });
+}
+
+/**
+ * Executa uma ação que pode exigir cancelar agendamentos (ex.: tirar a vaga de "Aprovada").
+ * Se a API pedir confirmação, pergunta e repete com cancel_schedules: true.
+ */
+async function withScheduleConfirm(run) {
+  try {
+    return await run({});
+  } catch (err) {
+    if (!err.data?.needs_confirm) throw err;
+    const ok = await confirmDialog({
+      title: "Cancelar agendamentos?",
+      message: err.message,
+      confirm: "Cancelar agendamentos e continuar",
+      danger: true,
+    });
+    if (!ok) return null;
+    return run({ cancel_schedules: true });
+  }
+}
+
+const JOB_STATUS = { review: "Para revisar", active: "Aprovada", archived: "Arquivada" };
+
+async function setJobStatus(id, status) {
+  const res = await withScheduleConfirm((extra) => api(`/jobs/${id}/status`, { method: "POST", body: { status, ...extra } }));
+  if (res) toast(`Status alterado para "${JOB_STATUS[status]}".`, "success");
+  return Boolean(res);
+}
+
+/** Diálogo rápido para mudar só a data/hora de uma publicação agendada. */
+function openReschedule(post, onDone) {
+  const m = openModal(
+    `<div class="modal-head"><h2>Alterar data do agendamento</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+     <div class="modal-body">
+       <p style="margin:0 0 12px"><strong>${esc(post.job_title)}</strong><br><span class="small muted">Atualmente: ${esc(fmtDate(post.scheduled_at))} · ${post.targets.length} grupo(s)</span></p>
+       <div class="field"><label for="rs-when">Nova data e hora</label>
+         <input type="datetime-local" id="rs-when" value="${toLocalInput(post.scheduled_at)}" min="${toLocalInput(new Date())}"></div>
+     </div>
+     <div class="modal-foot">
+       <button class="btn secondary" data-close>Voltar</button>
+       <button class="btn" id="rs-save">${icon("calendar")}Salvar nova data</button>
+     </div>`,
+    { narrow: true }
+  );
+  $("#rs-save", m.el).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const d = new Date($("#rs-when", m.el).value);
+      if (Number.isNaN(d.getTime())) throw new Error("Escolha a data e hora.");
+      await api(`/posts/${post.id}`, { method: "PUT", body: { scheduled_at: d.toISOString() } });
+      m.close(true);
+      toast(`Agendamento movido para ${fmtDate(d)}.`, "success");
+      onDone?.();
+    });
+}
+
+/** Lista de agendamentos de uma vaga com ações (alterar data, editar, enviar agora, cancelar). */
+async function renderJobSchedules(box, jobId, { onChange } = {}) {
+  const posts = (await api("/posts")).filter((p) => p.job_id === jobId);
+  if (!box.isConnected) return posts;
+  box.innerHTML = posts.length
+    ? posts.map((p) => `
+        <div class="sched-item">
+          <div class="grow">
+            <div class="sched-when">${icon("calendar")}${esc(fmtDate(p.scheduled_at))} <span class="muted">(${esc(fmtRelative(p.scheduled_at))})</span>${p.status === "sending" ? ' <span class="badge info">Enviando</span>' : ""}</div>
+            <div class="small muted">${p.targets.map((t) => esc(t.group_name)).join(", ")}</div>
+          </div>
+          ${p.status === "scheduled" ? `
+            <button class="btn secondary sm" data-sact="date" data-id="${p.id}">${icon("calendar")}Alterar data</button>
+            <button class="btn ghost sm" data-sact="edit" data-id="${p.id}" title="Editar texto, grupos e data">${icon("edit")}</button>
+            <button class="btn ghost sm" data-sact="now" data-id="${p.id}" title="Enviar agora">${icon("zap")}</button>
+            <button class="btn ghost sm" data-sact="cancel" data-id="${p.id}" title="Cancelar agendamento">${icon("x")}</button>` : ""}
+        </div>`).join("")
+    : `<div class="small muted" style="padding:6px 0">Nenhum agendamento para esta vaga.</div>`;
+  const refresh = () => {
+    renderJobSchedules(box, jobId, { onChange });
+    onChange?.();
+  };
+  $$("[data-sact]", box).forEach((b) => (b.onclick = async () => {
+    const post = posts.find((p) => p.id === Number(b.dataset.id));
+    const act = b.dataset.sact;
+    if (act === "date") return openReschedule(post, refresh);
+    if (act === "edit") return openPublish({ post });
+    if (act === "cancel" && !(await confirmDialog({ title: "Cancelar agendamento", message: `O envio de ${fmtDate(post.scheduled_at)} não será feito.`, confirm: "Cancelar agendamento", danger: true }))) return;
+    withBusy(b, async () => {
+      await api(`/posts/${post.id}/${act === "now" ? "send-now" : "cancel"}`, { method: "POST" });
+      toast(act === "now" ? "Enviando agora…" : "Agendamento cancelado.", "success");
+      refresh();
+    });
+  }));
+  return posts;
+}
+
+function openJobSchedules(jobId, title) {
+  const m = openModal(
+    `<div class="modal-head"><h2>Agendamentos · ${esc(title)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+     <div class="modal-body"><div id="js-list"><div class="muted small">Carregando…</div></div></div>
+     <div class="modal-foot">
+       <button class="btn secondary" data-close>Fechar</button>
+       <button class="btn" id="js-new">${icon("plus")}Novo agendamento</button>
+     </div>`,
+    { narrow: true, onClose: () => reloadView() }
+  );
+  renderJobSchedules($("#js-list", m.el), jobId).catch((err) => toast(err.message, "error"));
+  $("#js-new", m.el).onclick = () => openPublish({ jobId });
 }
 
 function openModal(html, { narrow = false, onClose } = {}) {
@@ -341,7 +446,13 @@ async function renderDashboard(view) {
 }
 
 // ------------------------------------------------------------------ biblioteca
-const libraryState = { tab: null, q: "" };
+const libraryState = { tab: null, q: "", sort: (() => { try { return localStorage.getItem("cvc_sort") || "updated"; } catch { return "updated"; } })() };
+const SORT_OPTIONS = [
+  ["updated", "Última atualização"],
+  ["schedule", "Próximo agendamento"],
+  ["sent", "Último envio"],
+  ["created", "Mais recentes (cadastro)"],
+];
 
 async function renderLibrary(view) {
   const counts = (await refreshReviewBadge()) || { review: 0, active: 0, archived: 0 };
@@ -356,8 +467,16 @@ async function renderLibrary(view) {
         ${tab("archived", "Arquivadas")}
       </div>
       <input type="search" id="q" placeholder="Buscar por cargo, empresa, cidade…" value="${esc(libraryState.q)}">
+      <label class="sort-label"><span>Ordenar por</span>
+        <select id="sort">${SORT_OPTIONS.map(([v, l]) => `<option value="${v}" ${libraryState.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      </label>
     </div>
     <div id="jobs"><div class="muted">Carregando…</div></div>`;
+  $("#sort", view).onchange = (e) => {
+    libraryState.sort = e.target.value;
+    try { localStorage.setItem("cvc_sort", libraryState.sort); } catch { /* ignorado */ }
+    loadJobs();
+  };
   $$("[data-tab]", view).forEach(
     (b) => (b.onclick = () => {
       libraryState.tab = b.dataset.tab;
@@ -374,7 +493,7 @@ async function renderLibrary(view) {
   };
 
   async function loadJobs() {
-    const params = new URLSearchParams({ status: libraryState.tab, q: libraryState.q });
+    const params = new URLSearchParams({ status: libraryState.tab, q: libraryState.q, sort: libraryState.sort });
     const jobs = await api(`/jobs?${params}`);
     const box = $("#jobs", view);
     if (!box) return;
@@ -392,12 +511,32 @@ async function renderLibrary(view) {
       return;
     }
     box.innerHTML = `<div class="jobs">${jobs.map(jobCard).join("")}</div>`;
-    $$("[data-action]", box).forEach((b) => (b.onclick = () => jobAction(b.dataset.action, Number(b.dataset.id), b)));
+    $$("[data-action]", box).forEach((b) => (b.onclick = (e) => {
+      e.preventDefault();
+      jobAction(b.dataset.action, Number(b.dataset.id), b, jobs.find((j) => j.id === Number(b.dataset.id)));
+    }));
+    $$("[data-status-for]", box).forEach((sel) => (sel.onchange = async () => {
+      const id = Number(sel.dataset.statusFor);
+      const previous = sel.dataset.current;
+      sel.disabled = true;
+      let changed = false;
+      try {
+        changed = await setJobStatus(id, sel.value);
+      } catch (err) {
+        toast(err.message, "error");
+      }
+      if (changed) renderLibrary(view);
+      else {
+        sel.value = previous;
+        sel.disabled = false;
+      }
+    }));
   }
 
-  async function jobAction(action, id, btn) {
+  async function jobAction(action, id, btn, job) {
     if (action === "publish") return openPublish({ jobId: id });
     if (action === "edit") return openJobEditor(id);
+    if (action === "schedules") return openJobSchedules(id, job?.title || "");
     if (action === "approve") {
       return withBusy(btn, async () => {
         await api(`/jobs/${id}/approve`, { method: "POST" });
@@ -407,16 +546,12 @@ async function renderLibrary(view) {
     }
     if (action === "discard") {
       return withBusy(btn, async () => {
-        await api(`/jobs/${id}/archive`, { method: "POST", body: { archived: true } });
-        toast("Vaga descartada (movida para Arquivadas).", "success");
-        renderLibrary(view);
+        if (await setJobStatus(id, "archived")) renderLibrary(view);
       });
     }
     if (action === "archive" || action === "unarchive") {
       await withBusy(btn, async () => {
-        await api(`/jobs/${id}/archive`, { method: "POST", body: { archived: action === "archive" } });
-        toast(action === "archive" ? "Vaga arquivada." : "Vaga restaurada.", "success");
-        renderLibrary(view);
+        if (await setJobStatus(id, action === "archive" ? "archived" : "active")) renderLibrary(view);
       });
     }
     if (action === "delete") {
@@ -436,7 +571,7 @@ async function renderLibrary(view) {
 
 function jobCard(j) {
   const badges = [];
-  if (j.next_scheduled_at) badges.push(`<span class="badge brand">${icon("clock").replace("<svg", '<svg width="12" height="12"')} ${esc(fmtDate(j.next_scheduled_at))}</span>`);
+  if (j.next_scheduled_at) badges.push(`<button class="badge brand badge-btn" data-action="schedules" data-id="${j.id}" title="Ver, alterar data ou cancelar agendamentos">${icon("clock").replace("<svg", '<svg width="12" height="12"')} ${esc(fmtDate(j.next_scheduled_at))}</button>`);
   if (j.times_sent) badges.push(`<span class="badge ok">Publicada ${j.times_sent}x</span>`);
   else badges.push(`<span class="badge">Nunca publicada</span>`);
   if (!j.image) badges.push(`<span class="badge warn">Sem imagem</span>`);
@@ -458,6 +593,12 @@ function jobCard(j) {
         <h3>${esc(j.title)}</h3>
         <div class="job-meta">${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa/local não informados")}</div>
         <div class="job-badges">${badges.join("")}</div>
+        <div class="job-foot">
+          <span class="small muted" title="Última atualização">${icon("refresh").replace("<svg", '<svg width="12" height="12" style="vertical-align:-1px"')} ${esc(fmtDate(j.updated_at))}</span>
+          <select class="status-select ${j.status}" data-status-for="${j.id}" data-current="${j.status}" title="Alterar status">
+            ${Object.entries(JOB_STATUS).map(([k, l]) => `<option value="${k}" ${j.status === k ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
       </div>
       <div class="job-actions">
         ${review
@@ -469,6 +610,7 @@ function jobCard(j) {
              <button class="btn danger sm" data-action="delete" data-id="${j.id}" title="Excluir">${icon("trash")}</button>`
           : `<button class="btn sm" data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>
              <button class="btn secondary sm" data-action="edit" data-id="${j.id}" title="Editar">${icon("edit")}</button>
+             ${j.next_scheduled_at ? `<button class="btn secondary sm" data-action="schedules" data-id="${j.id}" title="Agendamentos (alterar data ou cancelar)">${icon("calendar")}</button>` : ""}
              <button class="btn secondary sm" data-action="archive" data-id="${j.id}" title="Arquivar">${icon("archive")}</button>`}
       </div>
     </article>`;
@@ -567,12 +709,18 @@ async function openJobEditor(id) {
           </div>
           <div class="label" style="margin-bottom:6px">Pré-visualização</div>
           <div class="wa"><div class="wa-bubble" id="preview"></div></div>
+          ${id ? `<div class="row" style="margin:20px 0 6px"><span class="label">Agendamentos desta vaga</span><span class="spacer"></span>
+              ${job.status === "active" ? `<button type="button" class="btn ghost sm" id="new-sched">${icon("plus")}Novo agendamento</button>` : ""}</div>
+            <div class="sched-box" id="job-scheds"><div class="small muted">Carregando…</div></div>` : ""}
         </div>
       </div>
     </div>
     <div class="modal-foot">
+      ${id ? `<label class="foot-status">Status
+          <select id="job-status">${Object.entries(JOB_STATUS).map(([k, l]) => `<option value="${k}" ${job.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        </label>` : ""}
       ${isReview
-        ? `<button class="btn danger" id="discard" style="margin-right:auto">${icon("x")}Descartar</button>
+        ? `<button class="btn danger" id="discard">${icon("x")}Descartar</button>
            <button class="btn secondary" data-close>Cancelar</button>
            <button class="btn secondary" id="save">Salvar sem aprovar</button>
            <button class="btn secondary" id="approve">${icon("check")}Aprovar</button>
@@ -721,6 +869,7 @@ async function openJobEditor(id) {
   };
 
   async function save(btn, thenPublish, approve = false) {
+    const status = approve ? "active" : f("#job-status")?.value;
     const body = {
       title: f("#title").value,
       company: f("#company").value,
@@ -728,9 +877,15 @@ async function openJobEditor(id) {
       text: f("#text").value,
       image: draft.image,
       approve,
+      ...(status ? { status } : {}),
     };
+    if (thenPublish && status && status !== "active") {
+      return toast('Para publicar, o status precisa ser "Aprovada".', "error");
+    }
     const saved = await withBusy(btn, () =>
-      id ? api(`/jobs/${id}`, { method: "PUT", body }) : api("/jobs", { method: "POST", body })
+      withScheduleConfirm((extra) =>
+        id ? api(`/jobs/${id}`, { method: "PUT", body: { ...body, ...extra } }) : api("/jobs", { method: "POST", body })
+      )
     );
     if (!saved) return;
     m.close();
@@ -746,12 +901,19 @@ async function openJobEditor(id) {
   f("#open-dup")?.addEventListener("click", () => openJobEditor(job.duplicate_of));
   f("#discard")?.addEventListener("click", (e) =>
     withBusy(e.currentTarget, async () => {
-      await api(`/jobs/${id}/archive`, { method: "POST", body: { archived: true } });
+      if (!(await setJobStatus(id, "archived"))) return;
       m.close();
-      toast("Vaga descartada (movida para Arquivadas).", "success");
       reloadView();
       refreshReviewBadge();
     }));
+  if (id) {
+    renderJobSchedules(f("#job-scheds"), id, { onChange: reloadView }).catch((err) => toast(err.message, "error"));
+    f("#new-sched")?.addEventListener("click", () => openPublish({ jobId: id }));
+  }
+  f("#job-status")?.addEventListener("change", (e) => {
+    const label = f("#save");
+    if (label && !isReview) label.textContent = e.target.value === job.status ? "Salvar na biblioteca" : `Salvar como "${JOB_STATUS[e.target.value]}"`;
+  });
 
   syncImage();
   setTimeout(() => f("#title").focus(), 50);
@@ -914,7 +1076,8 @@ function postRow(p, history) {
       <div class="post-actions">
         ${p.status === "scheduled" ? `
           <button class="btn sm" data-act="now" data-id="${p.id}">${icon("zap")}Enviar agora</button>
-          <button class="btn secondary sm" data-act="edit" data-id="${p.id}">${icon("edit")}Editar</button>
+          <button class="btn secondary sm" data-act="date" data-id="${p.id}">${icon("calendar")}Alterar data</button>
+          <button class="btn secondary sm" data-act="edit" data-id="${p.id}">${icon("edit")}Editar envio</button>
           <button class="btn danger sm" data-act="cancel" data-id="${p.id}">${icon("x")}Cancelar</button>` : ""}
         ${["failed", "partial"].includes(p.status) ? `<button class="btn sm" data-act="retry" data-id="${p.id}">${icon("refresh")}Reenviar falhas</button>` : ""}
         ${history && p.job_id ? `<button class="btn secondary sm" data-act="again" data-id="${p.id}">${icon("send")}Publicar de novo</button>` : ""}
@@ -946,6 +1109,7 @@ async function renderPostList(view, history) {
   async function act(action, id, btn, posts) {
     const post = posts.find((p) => p.id === id);
     if (action === "edit") return openPublish({ post });
+    if (action === "date") return openReschedule(post, load);
     if (action === "again") return openPublish({ jobId: post.job_id });
     if (action === "cancel") {
       if (!(await confirmDialog({ title: "Cancelar publicação", message: `A publicação de "${post.job_title}" não será enviada.`, confirm: "Cancelar publicação", danger: true }))) return;
