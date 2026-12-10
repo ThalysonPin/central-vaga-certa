@@ -1,12 +1,13 @@
 {
   "name": "central-vaga-certa",
   "version": "1.0.0",
-  "description": "Central Vaga Certa — biblioteca e publicação de vagas em grupos de WhatsApp via Evolution API",
+  "description": "Biblioteca de vagas com IA e publicação automática em grupos de WhatsApp (Evolution API, Claude, Instagram Graph API)",
   "type": "module",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "node --watch src/server.js",
+    "demo": "DATA_DIR=./demo-data node scripts/demo-seed.js"
   },
   "engines": {
     "node": ">=20"

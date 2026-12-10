@@ -1,3 +1,6 @@
 node_modules/
 data/
 .env
+.DS_Store
+demo-data/
+criativos-instagram/
