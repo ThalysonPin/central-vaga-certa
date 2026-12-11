@@ -23,15 +23,16 @@ const iso = (hours) => new Date(now + hours * 3600_000).toISOString();
 const adminId = db
   .prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)")
   .run("Admin Demo", "demo@centralvagacerta.local", hashPassword("demo12345")).lastInsertRowid;
-db.prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)").run(
+const admin2Id = db.prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)").run(
   "Equipe de Conteúdo",
   "conteudo@centralvagacerta.local",
   hashPassword("demo12345")
-);
+).lastInsertRowid;
 
 setSetting("evolution_url", process.env.DEMO_EVOLUTION_URL || "http://localhost:8099");
 setSetting("evolution_api_key", "demo-key");
 setSetting("evolution_instance", "central-vaga-certa");
+setSetting("usd_brl", "5.40");
 setSetting("message_footer", "📄 Currículo não passa nos filtros? Adapte o seu para a vaga em minutos 👉 vagacerta.tedsptech.com");
 
 const groups = [
@@ -170,6 +171,76 @@ post(ids.dev, 50, "scheduled", [[0, "pending"], [3, "pending"]]);
 post(ids.rec, -6, "sent", [[0, "sent"], [1, "sent"]]);
 post(ids.vend, -28, "partial", [[0, "sent"], [2, "failed", "Evolution API respondeu 400: grupo não encontrado"]]);
 post(ids.aux, -52, "sent", [[0, "sent"], [1, "sent"], [2, "sent"], [3, "sent"]]);
+
+// Outros posts (avisos e dicas que não são vagas)
+async function postJob(j) {
+  const id = await job({ ...j, company: null, location: null });
+  db.prepare("UPDATE jobs SET kind = 'post' WHERE id = ?").run(id);
+  return id;
+}
+ids.dica = await postJob({
+  title: "Dica: currículo de uma página",
+  text: "📝 *Dica de currículo*\n\nRecrutadores levam poucos segundos para ler um currículo. Deixe tudo em *uma página*:\n\n✅ Objetivo claro no topo\n✅ Experiências com resultados\n✅ Telefone e e-mail atualizados",
+  card: { label: "DICA", headline: "Currículo de uma página", company: "3 ajustes rápidos", highlights: ["Objetivo claro no topo", "Experiências com resultados", "Contato atualizado"], cta: "Salve este post!" },
+  updatedH: -4,
+});
+ids.feirao = await postJob({
+  title: "Feirão de empregos no sábado",
+  text: "📢 *Feirão de empregos neste sábado!*\n\n📍 Praça Central, das 9h às 16h\n🗂️ Leve currículo impresso e documento com foto\n\nMais de 300 vagas em comércio, indústria e serviços.",
+  card: { label: "AVISO", headline: "Feirão de empregos", company: "Sábado, das 9h às 16h", highlights: ["Praça Central", "Mais de 300 vagas", "Leve currículo impresso"], cta: "Compartilhe com quem precisa!" },
+  updatedH: -26,
+});
+
+// Contas do Instagram para publicar (fictícias) e publicações com WhatsApp + Instagram
+const igAccount = db.prepare(`INSERT INTO ig_accounts (id, username, name, page_name, enabled, auto_enabled, auto_formats, auto_interval_min, auto_start, auto_end)
+  VALUES (?, ?, ?, ?, 1, ?, ?, ?, '08:00', '21:00')`);
+igAccount.run("17841400000000901", "vagas_demo", "Vagas Demo", "Vagas Demo", 1, "story,reel", 60);
+igAccount.run("17841400000000902", "vagas_demo_sul", "Vagas Demo Sul", "Vagas Demo Sul", 0, "story", 120);
+const IG = { feed: "Feed", story: "Story", reel: "Reels" };
+const addMixedPost = db.prepare(`INSERT INTO posts (job_id, job_title, kind, text, image, send_image, scheduled_at, status, auto, created_by, created_at, finished_at)
+  VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`);
+const addIgTarget = db.prepare(`INSERT INTO post_targets (post_id, channel, group_jid, group_name, ig_account_id, ig_format, status, error, message_id, permalink, sent_at)
+  VALUES (?, 'instagram', ?, ?, '17841400000000901', ?, ?, ?, ?, ?, ?)`);
+let permalinkSeq = 0;
+function mixedPost(jobId, scheduledH, status, { auto = false, wa = [], ig = [] }) {
+  const j = db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);
+  const finished = ["scheduled", "sending"].includes(status) ? null : iso(scheduledH + 0.05);
+  const id = addMixedPost.run(jobId, j.title, j.kind, j.text, j.image, iso(scheduledH), status, auto ? 1 : 0, auto ? null : adminId, iso(scheduledH - 4), finished).lastInsertRowid;
+  for (const [gi, tStatus, err] of wa) addTarget.run(id, groups[gi][0], groups[gi][1], tStatus, err || null, finished);
+  for (const [format, tStatus] of ig) {
+    const sent = tStatus === "sent";
+    permalinkSeq += 1;
+    addIgTarget.run(id, `ig:17841400000000901:${format}`, `@vagas_demo · ${IG[format]}`, format, tStatus, null,
+      sent ? `1790000000000${permalinkSeq}` : null, sent ? `https://www.instagram.com/p/DEMO${permalinkSeq}/` : null, sent ? finished : null);
+  }
+}
+mixedPost(ids.aux, 1.5, "scheduled", { auto: true, ig: [["story", "pending"], ["reel", "pending"]] });
+mixedPost(ids.op, 2.5, "scheduled", { auto: true, ig: [["story", "pending"], ["reel", "pending"]] });
+mixedPost(ids.feirao, 20, "scheduled", { wa: [[0, "pending"], [1, "pending"], [2, "pending"], [3, "pending"]], ig: [["feed", "pending"], ["story", "pending"]] });
+mixedPost(ids.dica, -4, "sent", { wa: [[0, "sent"], [1, "sent"]], ig: [["feed", "sent"], ["story", "sent"]] });
+mixedPost(ids.rec, -8, "sent", { auto: true, ig: [["story", "sent"], ["reel", "sent"]] });
+
+// Uso de IA dos últimos 21 dias (tokens e custo estimado, preços do claude-opus-5-5 e gpt-image-1)
+const addUsage = db.prepare(`INSERT INTO ai_usage (created_at, provider, model, operation, input_tokens, output_tokens, image_input_tokens, cost_usd, admin_id)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+let seed = 42;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let d = 20; d >= 0; d--) {
+  const plan = [["job_text", 3 + Math.floor(rnd() * 6)], ["card", Math.floor(rnd() * 4)], ["post_text", rnd() < 0.35 ? 1 : 0], ["card_post", rnd() < 0.25 ? 1 : 0], ["enhance", rnd() < 0.15 ? 1 : 0]];
+  for (const [op, n] of plan) {
+    for (let i = 0; i < n; i++) {
+      const at = new Date(now - d * 86400_000 - rnd() * 10 * 3600_000).toISOString();
+      const who = rnd() < 0.7 ? adminId : admin2Id;
+      if (op === "enhance") {
+        addUsage.run(at, "openai", "gpt-image-1", op, 70, 6240, 1100, (70 * 5 + 1100 * 10 + 6240 * 40) / 1e6, null);
+      } else {
+        const input = Math.round(op === "job_text" ? 1400 + rnd() * 1000 : 800 + rnd() * 400);
+        const output = Math.round(260 + rnd() * 320);
+        addUsage.run(at, "anthropic", "claude-opus-5-5", op, input, output, 0, (input * 4 + output * 20) / 1e6, who);
+      }
+    }
+  }
+}
 
 console.log(`Demo pronta em ${path.resolve(DATA_DIR)}`);
 console.log("Login: demo@centralvagacerta.local / demo12345");

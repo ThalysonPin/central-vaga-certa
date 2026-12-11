@@ -5,6 +5,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
+# O ffmpeg-static baixa o binário do ffmpeg (usado para gerar os Reels) durante o npm ci: confere se ele roda.
+RUN node -e "require('child_process').execFileSync(require('ffmpeg-static'), ['-version'], { stdio: 'ignore' })"
 
 # --- imagem final ---
 FROM node:22-bookworm-slim

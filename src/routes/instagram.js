@@ -3,6 +3,8 @@ import { db } from "../db.js";
 import { getSetting } from "../settings.js";
 import { detectBusinessAccounts, fetchProfileMedia } from "../services/instagram.js";
 import { syncAll, syncSource, importerStatus } from "../importer.js";
+import { syncAccounts, listAccounts, publishingQuota, publicBaseUrl, previewMedia } from "../services/igpublish.js";
+import { parseFormats, validTime, nextSlot } from "../automation.js";
 
 const router = Router();
 const USERNAME = /^[A-Za-z0-9._]{1,30}$/;
@@ -21,9 +23,82 @@ function listSources() {
 router.get("/instagram", (req, res) => {
   res.json({
     configured: Boolean(getSetting("meta_access_token") && getSetting("ig_business_id")),
+    hasToken: Boolean(getSetting("meta_access_token")),
     status: importerStatus(),
     sources: listSources(),
+    publicUrl: publicBaseUrl(),
+    accounts: listAccounts(),
   });
+});
+
+// --- Publicação: contas conectadas ---------------------------------------------
+router.get("/instagram/accounts", (req, res) => res.json(listAccounts()));
+
+router.post("/instagram/accounts/sync", async (req, res) => {
+  res.json(await syncAccounts());
+});
+
+router.put("/instagram/accounts/:id", (req, res) => {
+  const account = db.prepare("SELECT * FROM ig_accounts WHERE id = ?").get(req.params.id);
+  if (!account) return res.status(404).json({ error: "Conta não encontrada." });
+  const b = req.body || {};
+  const next = { ...account };
+  if ("enabled" in b) next.enabled = b.enabled ? 1 : 0;
+  if ("auto_enabled" in b) next.auto_enabled = b.auto_enabled ? 1 : 0;
+  if ("auto_formats" in b) {
+    const formats = parseFormats(Array.isArray(b.auto_formats) ? b.auto_formats.join(",") : b.auto_formats);
+    if (!formats.length) return res.status(400).json({ error: "Escolha pelo menos um formato (feed, story ou reels)." });
+    next.auto_formats = formats.join(",");
+  }
+  if ("auto_interval_min" in b) {
+    const n = Math.round(Number(b.auto_interval_min));
+    if (!(n >= 5 && n <= 1440)) return res.status(400).json({ error: "O intervalo deve ficar entre 5 minutos e 24 horas." });
+    next.auto_interval_min = n;
+  }
+  for (const key of ["auto_start", "auto_end"]) {
+    if (key in b) {
+      if (!validTime(b[key])) return res.status(400).json({ error: "Horário inválido. Use HH:MM." });
+      next[key] = b[key];
+    }
+  }
+  if (next.auto_enabled && !next.enabled) next.enabled = 1; // automação liga a conta para publicação
+  db.prepare(
+    `UPDATE ig_accounts SET enabled = @enabled, auto_enabled = @auto_enabled, auto_formats = @auto_formats,
+       auto_interval_min = @auto_interval_min, auto_start = @auto_start, auto_end = @auto_end WHERE id = @id`
+  ).run(next);
+  const saved = db.prepare("SELECT * FROM ig_accounts WHERE id = ?").get(account.id);
+  res.json({ ...saved, next_slot: saved.auto_enabled ? nextSlot(saved).toISOString() : null });
+});
+
+router.get("/instagram/accounts/:id/quota", async (req, res) => {
+  const account = db.prepare("SELECT id FROM ig_accounts WHERE id = ?").get(req.params.id);
+  if (!account) return res.status(404).json({ error: "Conta não encontrada." });
+  res.json(await publishingQuota(account.id));
+});
+
+// Gera a mídia de um formato para conferir antes de publicar (story/reels são montados a partir da imagem).
+router.post("/instagram/preview-media", async (req, res) => {
+  const { image, format } = req.body || {};
+  if (!["feed", "story", "reel"].includes(format)) return res.status(400).json({ error: "Formato inválido." });
+  if (!image) return res.status(400).json({ error: "Este conteúdo não tem imagem." });
+  const media = await previewMedia(image, format);
+  res.json({ url: `/ig-media/${media.name}`, video: media.video });
+});
+
+// Confere se o endereço público responde (é por ele que a Meta baixa as mídias).
+router.post("/instagram/public-url/test", async (req, res) => {
+  const base = publicBaseUrl();
+  if (!base) return res.status(400).json({ error: "Informe o endereço público do sistema." });
+  if (!/^https:\/\//i.test(base)) {
+    return res.json({ ok: false, error: "O endereço precisa começar com https:// para a Meta aceitar as mídias." });
+  }
+  try {
+    const r = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(15_000) });
+    const data = await r.json().catch(() => null);
+    res.json(r.ok && data?.ok ? { ok: true } : { ok: false, error: `O endereço respondeu ${r.status}.` });
+  } catch (err) {
+    res.json({ ok: false, error: `Não foi possível acessar ${base}: ${err.message}` });
+  }
 });
 
 router.get("/instagram/activity", (req, res) => {

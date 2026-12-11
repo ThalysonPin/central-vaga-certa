@@ -3,6 +3,7 @@ import { SCHEDULER_INTERVAL_SECONDS, SEND_DELAY_MS } from "./config.js";
 import { getSetting } from "./settings.js";
 import { sendImage, sendText, messageId } from "./services/evolution.js";
 import { readImageBase64 } from "./services/images.js";
+import { publishToInstagram, RetryLater } from "./services/igpublish.js";
 
 const CAPTION_LIMIT = 1000; // legendas muito longas são cortadas pelo WhatsApp
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,20 +17,21 @@ export function finalText(text) {
   return body;
 }
 
-async function deliver(post, target) {
+async function deliver(post, target, cache) {
+  if (target.channel === "instagram") return publishToInstagram(post, target, cache);
   const text = finalText(post.text);
   const base64 = post.send_image && post.image ? readImageBase64(post.image) : null;
   if (post.send_image && post.image && !base64) throw new Error("Imagem da publicação não encontrada no servidor.");
 
   if (base64) {
     if (text.length <= CAPTION_LIMIT) {
-      return messageId(await sendImage(target.group_jid, base64, text));
+      return { id: messageId(await sendImage(target.group_jid, base64, text)) };
     }
     await sendImage(target.group_jid, base64, "");
     await sleep(1500);
-    return messageId(await sendText(target.group_jid, text));
+    return { id: messageId(await sendText(target.group_jid, text)) };
   }
-  return messageId(await sendText(target.group_jid, text));
+  return { id: messageId(await sendText(target.group_jid, text)) };
 }
 
 function refreshPostStatus(postId) {
@@ -44,7 +46,7 @@ function refreshPostStatus(postId) {
   db.prepare("UPDATE posts SET status = ?, finished_at = ? WHERE id = ?").run(status, nowIso(), postId);
 }
 
-/** Envia uma publicação para todos os grupos pendentes. */
+/** Envia uma publicação para todos os destinos pendentes (grupos do WhatsApp e contas do Instagram). */
 export async function processPost(postId) {
   const claimed = db
     .prepare("UPDATE posts SET status = 'sending' WHERE id = ? AND status IN ('scheduled', 'sending')")
@@ -52,20 +54,32 @@ export async function processPost(postId) {
   if (!claimed.changes) return;
 
   const post = db.prepare("SELECT * FROM posts WHERE id = ?").get(postId);
+  if (post.auto && post.job_id) {
+    // Publicação automática: usa o conteúdo atual da vaga (pode ter sido editada depois de entrar na fila).
+    const job = db.prepare("SELECT text, image FROM jobs WHERE id = ?").get(post.job_id);
+    if (job) Object.assign(post, { text: job.text, image: job.image || post.image });
+  }
   const targets = db
     .prepare("SELECT * FROM post_targets WHERE post_id = ? AND status = 'pending' ORDER BY id")
     .all(postId);
 
+  const cache = new Map(); // mídias do Instagram geradas uma vez por publicação
   for (let i = 0; i < targets.length; i++) {
     const t = targets[i];
     try {
-      const id = await deliver(post, t);
-      db.prepare("UPDATE post_targets SET status='sent', message_id=?, sent_at=?, error=NULL WHERE id=?").run(
+      const { id, permalink = null } = await deliver(post, t, cache);
+      db.prepare("UPDATE post_targets SET status='sent', message_id=?, permalink=?, sent_at=?, error=NULL WHERE id=?").run(
         id,
+        permalink,
         nowIso(),
         t.id
       );
     } catch (err) {
+      if (err instanceof RetryLater) {
+        // continua pendente; o próximo ciclo do agendador verifica de novo
+        db.prepare("UPDATE post_targets SET error=? WHERE id=?").run(err.message, t.id);
+        continue;
+      }
       console.error(`[envio] post ${postId} → ${t.group_name}: ${err.message}`);
       db.prepare("UPDATE post_targets SET status='failed', error=?, sent_at=? WHERE id=?").run(
         String(err.message).slice(0, 500),
@@ -73,7 +87,7 @@ export async function processPost(postId) {
         t.id
       );
     }
-    if (i < targets.length - 1) await sleep(SEND_DELAY_MS);
+    if (i < targets.length - 1 && t.channel !== "instagram") await sleep(SEND_DELAY_MS);
   }
   refreshPostStatus(postId);
 }

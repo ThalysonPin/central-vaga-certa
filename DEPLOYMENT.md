@@ -9,6 +9,16 @@ Exemplo de produção: https://central-vagacerta.tedsptech.com
 - Serviço: `central-vaga-certa`, porta interna `3000`, alias `central-vaga-certa` na rede externa `coolify-edge`.
 - Dados (banco SQLite e imagens): volume `central-vaga-certa-data` em `/app/data`. Inclua no backup.
 - Variáveis mínimas: `COOKIE_SECURE=true`. As chaves de API podem ser configuradas pelo painel.
+- O `npm ci` do build baixa o binário do ffmpeg (pacote `ffmpeg-static`, usado para gerar os Reels) do GitHub,
+  e o Dockerfile confere se ele roda. O servidor de build precisa de acesso à internet.
+
+## Instagram (publicação)
+
+- A Meta baixa as imagens e vídeos de `https://seu-dominio/ig-media/<nome-aleatório>`, rota pública sem login.
+  Ela precisa estar acessível pela internet com HTTPS válido.
+- O endereço público é gravado no primeiro acesso ao painel pelo domínio. Para fixar, defina `PUBLIC_URL`.
+  O botão **Testar** em *Instagram → Publicar no Instagram* confere se o endereço responde.
+- O token da Meta precisa da permissão `instagram_content_publish`, além das usadas na importação.
 
 ## Proxy / HTTPS
 

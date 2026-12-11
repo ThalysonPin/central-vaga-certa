@@ -116,6 +116,56 @@ addColumn("jobs", "source_caption", "TEXT");
 addColumn("jobs", "image_hash", "TEXT");
 addColumn("jobs", "text_hash", "TEXT");
 addColumn("jobs", "duplicate_of", "INTEGER"); // possível duplicata (imagem muito parecida) — decidido na revisão
+addColumn("jobs", "kind", "TEXT NOT NULL DEFAULT 'job'"); // job (vaga) | post (aviso, dica, divulgação…)
 db.exec("CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, updated_at)");
+
+// Publicações: tipo do conteúdo, legenda própria do Instagram e marca de automação
+addColumn("posts", "kind", "TEXT NOT NULL DEFAULT 'job'");
+addColumn("posts", "ig_caption", "TEXT");
+addColumn("posts", "auto", "INTEGER NOT NULL DEFAULT 0");
+
+// Destinos: além dos grupos do WhatsApp, contas do Instagram (feed, story ou reels)
+addColumn("post_targets", "channel", "TEXT NOT NULL DEFAULT 'whatsapp'"); // whatsapp | instagram
+addColumn("post_targets", "ig_account_id", "TEXT");
+addColumn("post_targets", "ig_format", "TEXT"); // feed | story | reel
+addColumn("post_targets", "ig_container_id", "TEXT");
+addColumn("post_targets", "ig_container_at", "TEXT");
+addColumn("post_targets", "permalink", "TEXT");
+
+db.exec(`
+-- Contas do Instagram ligadas ao token da Meta, usadas para PUBLICAR (feed, stories e reels)
+CREATE TABLE IF NOT EXISTS ig_accounts (
+  id TEXT PRIMARY KEY,                            -- ID da conta profissional do Instagram
+  username TEXT NOT NULL,
+  name TEXT,
+  page_name TEXT,
+  picture_url TEXT,
+  enabled INTEGER NOT NULL DEFAULT 0,             -- disponível no diálogo de publicação
+  auto_enabled INTEGER NOT NULL DEFAULT 0,        -- publica sozinho as vagas aprovadas
+  auto_formats TEXT NOT NULL DEFAULT 'story',     -- lista separada por vírgula: feed,story,reel
+  auto_interval_min INTEGER NOT NULL DEFAULT 60,  -- intervalo mínimo entre publicações automáticas
+  auto_start TEXT NOT NULL DEFAULT '08:00',       -- janela do dia para publicar
+  auto_end TEXT NOT NULL DEFAULT '21:00',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Uso das APIs de IA (tokens e custo estimado de cada chamada)
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  provider TEXT NOT NULL,                         -- anthropic | openai
+  model TEXT NOT NULL,
+  operation TEXT NOT NULL,                        -- job_text | post_text | card | card_post | image | enhance
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  image_input_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL,                                  -- NULL quando o preço do modelo é desconhecido
+  admin_id INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+  outcome TEXT NOT NULL DEFAULT 'ok'              -- ok | refusal | truncated
+);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_time ON ai_usage(created_at);
+`);
 
 export const nowIso = () => new Date().toISOString();

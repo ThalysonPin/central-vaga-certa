@@ -65,6 +65,22 @@ router.put("/settings", (req, res) => {
     if (key === "brand_color" && value && !/^#[0-9a-f]{6}$/i.test(value)) {
       return res.status(400).json({ error: "Cor inválida. Use o formato #RRGGBB." });
     }
+    if (key === "public_url" && value) {
+      value = value.replace(/\/+$/, "");
+      if (!/^https?:\/\/[^\s/]+$/i.test(value)) {
+        return res.status(400).json({ error: "Endereço público inválido. Use só o domínio, ex.: https://painel.seudominio.com" });
+      }
+    }
+    if (key === "usd_brl" && value) {
+      const n = Number(value.replace(",", "."));
+      if (!(n > 0 && n < 100)) return res.status(400).json({ error: "Cotação do dólar inválida." });
+      value = String(n);
+    }
+    if (key === "reel_seconds") {
+      const n = Math.round(Number(value));
+      if (!(n >= 3 && n <= 60)) return res.status(400).json({ error: "A duração do Reels deve ficar entre 3 e 60 segundos." });
+      value = String(n);
+    }
     setSetting(key, value);
   }
   res.json(publicSettings());
@@ -119,8 +135,17 @@ router.get("/dashboard", (req, res) => {
   const one = (sql, ...p) => db.prepare(sql).get(...p).n;
   const since = new Date(Date.now() - 7 * 86400_000).toISOString();
   res.json({
-    jobs: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active'"),
+    jobs: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active' AND kind = 'job'"),
+    posts: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active' AND kind = 'post'"),
     review: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review'"),
+    igAccounts: one("SELECT COUNT(*) AS n FROM ig_accounts WHERE enabled = 1"),
+    igSentWeek: one(
+      "SELECT COUNT(*) AS n FROM post_targets WHERE channel = 'instagram' AND status = 'sent' AND sent_at >= ?",
+      since
+    ),
+    aiCostMonth: db
+      .prepare("SELECT COALESCE(SUM(cost_usd), 0) AS n FROM ai_usage WHERE created_at >= ?")
+      .get(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()).n,
     scheduled: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('scheduled','sending')"),
     sentWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('sent','partial') AND finished_at >= ?", since),
     failedWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('failed','partial') AND finished_at >= ?", since),

@@ -2,9 +2,9 @@
 
 # ✅ Central Vaga Certa
 
-**Biblioteca de vagas com IA e publicação automática em grupos de WhatsApp**
+**Biblioteca de vagas com IA e publicação automática no WhatsApp e no Instagram**
 
-Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e publique (na hora ou agendado) em vários grupos de WhatsApp pela Evolution API.
+Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e publique (na hora, agendado ou no automático) em grupos de WhatsApp pela Evolution API e no feed, nos stories e nos reels do Instagram.
 
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
@@ -12,12 +12,13 @@ Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e p
 ![Claude](https://img.shields.io/badge/IA-Claude%20API-D97757)
 ![Docker](https://img.shields.io/badge/Docker-multi--stage-2496ED?logo=docker&logoColor=white)
 ![WhatsApp](https://img.shields.io/badge/WhatsApp-Evolution%20API-25D366?logo=whatsapp&logoColor=white)
+![Instagram](https://img.shields.io/badge/Instagram-Graph%20API-E4405F?logo=instagram&logoColor=white)
 
 <img src="docs/screenshots/painel.jpg" alt="Painel da Central Vaga Certa" width="900">
 
 </div>
 
-> **English summary.** Central Vaga Certa is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let Claude write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
+> **English summary.** Central Vaga Certa is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let Claude write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API and to the feed, stories and reels of connected Instagram accounts (Content Publishing API, with reels rendered from the poster by ffmpeg). Approved jobs can be queued to Instagram automatically, non-job posts (tips, announcements) have their own library, and every AI call is metered with tokens and estimated cost. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
 
 ---
 
@@ -50,9 +51,13 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | **Sem duplicatas** | O mesmo post nunca entra duas vezes. Legendas idênticas são ignoradas, e artes muito parecidas entram com aviso de *possível duplicata*. |
 | **Revisão** | Só vagas aprovadas podem ser publicadas. A revisão permite aprovar, editar, restaurar a legenda original ou descartar. |
 | **Imagem** | Melhoria de qualidade local (ampliação + nitidez, sem alterar o conteúdo) ou restauração com IA (OpenAI, opcional), sempre com *desfazer*. |
-| **Publicação** | Envio imediato ou agendado para vários grupos, com o texto editável por envio, prévia fiel ao WhatsApp e rodapé automático. |
+| **Publicação** | Envio imediato ou agendado para grupos de WhatsApp e contas do Instagram no mesmo envio, com o texto editável, prévia fiel de cada canal e rodapé automático. |
+| **Instagram: feed, stories e reels** | Publica nas contas profissionais conectadas. A arte é adaptada a cada formato (4:5 no feed, 9:16 com fundo desfocado no story) e o Reels é um vídeo vertical gerado da própria arte. A legenda sai sem a formatação do WhatsApp e ganha um rodapé de hashtags. |
+| **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
+| **Outros posts** | Biblioteca separada para avisos, dicas e divulgações que não são vagas, com texto e arte por IA (rótulos como *DICA* ou *AVISO*) e o mesmo fluxo de publicação. |
 | **Agendamentos** | Alterar a data, editar, enviar agora ou cancelar, a partir da biblioteca, do editor da vaga ou da agenda. |
-| **Histórico** | Resultado por grupo, erros detalhados e reenvio apenas das falhas. |
+| **Histórico** | Resultado por destino (grupo ou conta e formato do Instagram, com link do post), erros detalhados e reenvio apenas das falhas. |
+| **Custos de IA** | Tokens e custo estimado de cada chamada ao Claude e à OpenAI, por dia, tipo de uso, modelo e administrador, com projeção para 30 dias e conversão para reais. |
 | **Administração** | Vários administradores, sessões seguras, configurações pelo painel ou por variáveis de ambiente. |
 
 ## Telas
@@ -67,11 +72,19 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
     <td><img src="docs/screenshots/publicar.jpg" alt="Publicar vaga"><br><sub><b>Publicar</b>: texto editável por envio, agendamento, escolha de grupos e prévia como no WhatsApp.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/agendamentos.jpg" alt="Agendamentos"><br><sub><b>Agendamentos</b>: enviar agora, alterar a data, editar ou cancelar.</sub></td>
-    <td><img src="docs/screenshots/historico.jpg" alt="Histórico de envios"><br><sub><b>Histórico</b>: resultado por grupo, erro da API e reenvio só das falhas.</sub></td>
+    <td><img src="docs/screenshots/publicar-instagram.jpg" alt="Publicar no WhatsApp e no Instagram"><br><sub><b>WhatsApp + Instagram</b>: grupos e contas no mesmo envio, com feed, story ou reels por conta e prévia do Instagram.</sub></td>
+    <td><img src="docs/screenshots/instagram-publicar.jpg" alt="Contas do Instagram para publicar"><br><sub><b>Contas do Instagram</b>: contas conectadas, automação por conta, rodapé das legendas e duração do Reels.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/instagram.jpg" alt="Importação do Instagram"><br><sub><b>Instagram</b>: perfis acompanhados e conexão com a Meta Graph API.</sub></td>
+    <td><img src="docs/screenshots/agendamentos.jpg" alt="Agendamentos"><br><sub><b>Agendamentos</b>: envios manuais e automáticos, com enviar agora, alterar a data, editar ou cancelar.</sub></td>
+    <td><img src="docs/screenshots/historico.jpg" alt="Histórico de envios"><br><sub><b>Histórico</b>: resultado por destino, link do post no Instagram e reenvio só das falhas.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/outros-posts.jpg" alt="Outros posts"><br><sub><b>Outros posts</b>: avisos e dicas que não são vagas, com arte e texto por IA.</sub></td>
+    <td><img src="docs/screenshots/custos.jpg" alt="Custos de IA"><br><sub><b>Custos de IA</b>: gasto por dia, por tipo de uso e por modelo, com projeção e cotação do dólar.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/instagram.jpg" alt="Importação do Instagram"><br><sub><b>Importação</b>: perfis acompanhados e conexão com a Meta Graph API.</sub></td>
     <td align="center"><img src="docs/screenshots/arte-gerada.png" alt="Arte gerada" width="300"><br><sub><b>Arte gerada</b>: o Claude extrai o conteúdo e o servidor desenha o card com layout adaptativo (SVG → PNG).</sub></td>
   </tr>
 </table>
@@ -91,16 +104,17 @@ flowchart LR
       api["API REST + painel SPA"]
       sched[["Agendador<br/>de publicações"]]
       imp[["Importador<br/>do Instagram"]]
-      img["Imagens (sharp)<br/>arte · melhoria · hash"]
+      img["Mídia: sharp + ffmpeg<br/>arte · formatos · Reels · hash"]
     end
     db[("SQLite + uploads<br/>volume persistente")]
   end
 
   claude["Claude API<br/>visão + JSON estruturado"]
   openai["OpenAI Images<br/>(opcional)"]
-  meta["Meta Graph API<br/>Business Discovery"]
+  meta["Meta Graph API<br/>Business Discovery<br/>Content Publishing"]
   evo["Evolution API"]
   wpp(["📱 Grupos de WhatsApp"])
+  igp(["📸 Feed, Stories e Reels"])
 
   admin --> traefik --> gw --> api
   api --- db
@@ -112,6 +126,9 @@ flowchart LR
   imp --> meta
   imp --> img
   sched --> evo --> wpp
+  sched --> img
+  sched --> meta --> igp
+  meta -.->|baixa a mídia| traefik
   api --> evo
 ```
 
@@ -136,10 +153,13 @@ flowchart TD
 
 ### Fluxo de publicação
 
-1. O administrador agenda um envio para N grupos; cada grupo vira um **alvo** com status próprio.
+1. O administrador agenda um envio para grupos de WhatsApp e/ou contas do Instagram; cada grupo, e cada par conta + formato (feed, story, reels), vira um **alvo** com status próprio.
 2. O agendador **reserva** a publicação com um `UPDATE ... WHERE status IN (...)` atômico, para que nunca seja enviada duas vezes.
-3. Cada alvo é enviado pela Evolution API (`sendMedia` com legenda ou `sendText`), com pausa entre grupos para reduzir o risco de bloqueio.
-4. O status final é consolidado (*enviada*, *parcial* ou *falhou*). Falhas podem ser reenviadas só para os grupos que falharam.
+3. WhatsApp: cada alvo é enviado pela Evolution API (`sendMedia` com legenda ou `sendText`), com pausa entre grupos para reduzir o risco de bloqueio.
+4. Instagram: o servidor prepara a mídia do formato, cria o *container* na Graph API, acompanha o processamento (`status_code`) e chama `media_publish`. O ID do container fica salvo: se o vídeo ainda estiver processando, o alvo continua pendente e o próximo ciclo retoma o mesmo container, sem gerar outro vídeo.
+5. O status final é consolidado (*enviada*, *parcial* ou *falhou*). Falhas podem ser reenviadas só para os destinos que falharam.
+
+**Automação.** Quando uma vaga com imagem passa a *Aprovada*, ela entra na fila de cada conta com a automação ligada, no próximo horário livre: depois do último envio automático da conta mais o intervalo mínimo, ajustado para dentro da janela do dia. O conteúdo é lido da vaga na hora do envio, então edições feitas depois do agendamento valem.
 
 ## Decisões técnicas e desafios
 
@@ -154,6 +174,10 @@ flowchart TD
 
 **Agendador resiliente.** Cada grupo de destino tem status próprio. Se o servidor reiniciar no meio de um envio, a publicação continua só para os grupos pendentes. Legendas maiores que o limite do WhatsApp são enviadas como imagem seguida de texto.
 
+**Instagram sem armazenamento externo.** A API de publicação da Meta não recebe upload: ela baixa a mídia de uma URL pública. O servidor gera o arquivo no formato certo (JPEG entre 4:5 e 1.91:1 no feed, 1080×1920 com fundo desfocado no story e um MP4 H.264 com zoom suave, gerado pelo ffmpeg a partir da arte, no Reels) e o serve numa rota pública com nome aleatório de 128 bits, apagado depois de 3 dias. O endereço público é detectado no primeiro acesso autenticado pelo domínio, e o painel tem um botão para testar se ele está acessível.
+
+**Custo de IA medido em cada chamada.** Toda resposta das APIs traz o uso de tokens; o sistema grava operação, modelo, tokens e custo pela tabela de preços. Com o *fallback* do lado do servidor, uma chamada pode ter duas tentativas cobradas (`usage.iterations`), e cada uma é registrada com o modelo que realmente respondeu. A tela de custos mostra o gasto por dia, tipo de uso, modelo e administrador.
+
 **Regras de negócio no servidor.** Só vagas *Aprovadas* podem ser publicadas. Tirar uma vaga de *Aprovada* exige cancelar os agendamentos dela: a API devolve `409` com `needs_confirm` e o painel pede confirmação antes de repetir a ação.
 
 **Segurança.** Senhas com bcrypt, sessão em cookie `httpOnly` com expiração, limite de tentativas de login, segredos mascarados na interface (e bloqueados quando vêm de variáveis de ambiente), uploads validados e normalizados para JPEG com nome aleatório, e imagens servidas apenas para usuários autenticados.
@@ -167,9 +191,9 @@ flowchart TD
 | Camada | Tecnologias |
 |---|---|
 | Back-end | Node.js 22, Express 5, better-sqlite3 (WAL), multer, bcryptjs |
-| Imagens | sharp (SVG → PNG, Lanczos, normalização, nitidez, dHash) |
+| Imagens e vídeo | sharp (SVG → PNG, Lanczos, normalização, nitidez, dHash) · ffmpeg (`ffmpeg-static`, Reels a partir da arte) |
 | IA | Claude API (`@anthropic-ai/sdk`, visão + saída estruturada) · OpenAI Images (opcional) |
-| Integrações | Evolution API v1/v2 (WhatsApp) · Meta Graph API v27 (Business Discovery) |
+| Integrações | Evolution API v1/v2 (WhatsApp) · Meta Graph API v27 (Business Discovery e Content Publishing) |
 | Front-end | HTML, CSS e JavaScript puro (sem framework e sem build) |
 | Infra | Docker multi-stage com healthcheck · Coolify · Traefik (Swarm) · nginx · Let's Encrypt |
 
@@ -215,6 +239,8 @@ Os dados (banco SQLite e imagens) ficam no volume `./data`.
 
 A leitura usa a API oficial da Meta (Business Discovery) através de uma conta comercial do Instagram ligada a uma Página do Facebook. O token precisa das permissões `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` e `business_management`. O passo a passo está na própria tela **Instagram** do painel.
 
+Para **publicar** no Instagram, o mesmo token precisa também de `instagram_content_publish`, e as contas precisam ser Comerciais ou de Criador, ligadas a uma Página. Como a Meta baixa as imagens e vídeos do próprio sistema, ele precisa estar num endereço público com HTTPS (detectado automaticamente ou definido em `PUBLIC_URL`). A Meta limita cada conta a 100 publicações a cada 24 horas.
+
 ### Variáveis de ambiente
 
 | Variável | Para quê |
@@ -223,7 +249,9 @@ A leitura usa a API oficial da Meta (Business Discovery) através de uma conta c
 | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `EVOLUTION_API_VERSION` | Conexão com o WhatsApp |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | IA de texto e de conteúdo das artes |
 | `OPENAI_API_KEY`, `IMAGE_PROVIDER` | Ilustração e restauração de imagem com IA (opcional) |
-| `META_ACCESS_TOKEN`, `IG_BUSINESS_ID`, `GRAPH_API_VERSION` | Importação do Instagram (opcional) |
+| `META_ACCESS_TOKEN`, `IG_BUSINESS_ID`, `GRAPH_API_VERSION` | Importação e publicação no Instagram (opcional) |
+| `PUBLIC_URL` | Endereço público com HTTPS de onde a Meta baixa as mídias (opcional: é detectado no primeiro acesso) |
+| `FFMPEG_PATH` | Caminho de outro ffmpeg, se não quiser usar o que vem com o `ffmpeg-static` |
 | `SCHEDULER_INTERVAL_SECONDS`, `SEND_DELAY_MS` | Frequência do agendador e pausa entre grupos |
 
 ## Estrutura do projeto
@@ -234,14 +262,17 @@ src/
   db.js                  esquema SQLite e migrações de colunas
   settings.js            configurações (painel + variáveis de ambiente)
   auth.js                sessões, senhas e proteção das rotas
-  scheduler.js           agendador de publicações (alvos por grupo, retomada)
+  scheduler.js           agendador de publicações (alvos por destino, retomada)
+  automation.js          fila automática do Instagram (intervalo e janela por conta)
   importer.js            importação do Instagram e detecção de duplicatas
-  routes/                auth · vagas e IA · publicações · Instagram · sistema
+  routes/                auth · vagas, posts e IA · publicações · Instagram · custos · sistema
   services/
     ai.js                Claude (texto e conteúdo da arte) e OpenAI (opcional)
-    card.js              arte da vaga: template SVG adaptativo → PNG
+    card.js              arte da vaga ou do post: template SVG adaptativo → PNG
     evolution.js         cliente da Evolution API (v1 e v2)
-    instagram.js         cliente da Graph API (Business Discovery)
+    instagram.js         cliente da Graph API (Business Discovery e erros)
+    igpublish.js         publicação no Instagram: formatos, Reels com ffmpeg, containers
+    usage.js             tokens e custo estimado de cada chamada de IA
     images.js            normalização, melhoria, hash perceptual
 public/                  painel SPA (HTML, CSS e JS sem build)
 scripts/demo-seed.js     dados fictícios para demonstração
@@ -256,7 +287,7 @@ Em produção, a aplicação roda no **Coolify** a partir deste repositório (Do
 ## Próximos passos
 
 - Confirmação de duplicatas com IA, comparando as duas vagas antes de exibir o aviso.
-- Métricas de engajamento por grupo e por horário de envio.
+- Métricas de engajamento por grupo e por horário de envio, e alcance dos posts do Instagram (Insights).
 - Testes automatizados de integração (Evolution e Graph API com servidores simulados).
 
 ---

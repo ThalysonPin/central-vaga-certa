@@ -17,8 +17,8 @@ function clampText(s, max) {
 }
 
 /** Quebra de linha aproximada pela largura média dos caracteres. */
-function wrap(text, fontSize, maxWidth, maxLines) {
-  const charW = fontSize * 0.56;
+function wrap(text, fontSize, maxWidth, maxLines, widthFactor = 0.56) {
+  const charW = fontSize * widthFactor;
   const maxChars = Math.max(6, Math.floor(maxWidth / charW));
   const words = String(text || "").split(/\s+/).filter(Boolean);
   const lines = [];
@@ -51,7 +51,7 @@ function shade(hex, amount) {
   return `#${ch(16)}${ch(8)}${ch(0)}`;
 }
 
-/** Renderiza a arte da vaga (PNG 1080x1350) a partir do conteúdo extraído pela IA. */
+/** Renderiza a arte da vaga ou do post (PNG 1080x1350) a partir do conteúdo extraído pela IA. */
 export async function renderCard(card, { brandName = "Central Vaga Certa", brandColor = "#1f4fd8" } = {}) {
   const c1 = shade(brandColor, -0.15);
   const c2 = shade(brandColor, -0.55);
@@ -71,7 +71,10 @@ export async function renderCard(card, { brandName = "Central Vaga Certa", brand
   }
   const { parts } = body;
 
-  const cta = clampText(card.cta || "Candidate-se já!", 40);
+  const cta = clampText(card.cta || (card.label ? "Saiba mais no grupo!" : "Candidate-se já!"), 40);
+  // Etiqueta do topo: "VAGA DE EMPREGO" nas vagas; nos posts, a que a IA sugerir (AVISO, DICA…)
+  const label = clampText(String(card.label || "VAGA DE EMPREGO").toUpperCase(), 22);
+  const labelW = Math.max(240, Math.round(label.length * 23 + 90));
   const ctaY = CTA_Y;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}">
@@ -86,8 +89,8 @@ export async function renderCard(card, { brandName = "Central Vaga Certa", brand
   <circle cx="${W - 140}" cy="${H - 120}" r="200" fill="#ffffff" opacity="0.05"/>
   <circle cx="40" cy="${H - 40}" r="140" fill="${accent}" opacity="0.10"/>
 
-  <rect x="80" y="110" width="430" height="74" rx="37" fill="${accent}"/>
-  <text x="295" y="160" font-size="34" font-weight="800" fill="#1e293b" text-anchor="middle" letter-spacing="3">VAGA DE EMPREGO</text>
+  <rect x="80" y="110" width="${labelW}" height="74" rx="37" fill="${accent}"/>
+  <text x="${80 + labelW / 2}" y="160" font-size="34" font-weight="800" fill="#1e293b" text-anchor="middle" letter-spacing="3">${esc(label)}</text>
 
   ${parts.join("\n  ")}
 
@@ -102,8 +105,13 @@ export async function renderCard(card, { brandName = "Central Vaga Certa", brand
 }
 
 function buildBody(card, L, brandColor, accent) {
-  const headlineSize = (card.headline || "").length > 26 ? L.small : L.big;
-  const headline = wrap((card.headline || "Vaga de emprego").toUpperCase(), headlineSize, W - 160, 3);
+  // Letras maiúsculas em negrito são mais largas que a média: usa um fator maior para não cortar na borda
+  // e reduz a fonte quando uma palavra sozinha não cabe na linha (ex.: ADMINISTRATIVO).
+  const UPPER = 0.66;
+  const title = (card.headline || "Vaga de emprego").toUpperCase();
+  const longest = Math.max(...title.split(/\s+/).map((w) => w.length), 1);
+  const headlineSize = Math.min(title.length > 26 ? L.small : L.big, Math.floor((W - 160) / (longest * UPPER)));
+  const headline = wrap(title, headlineSize, W - 160, 3, UPPER);
   const parts = [];
   let y = L.top;
 

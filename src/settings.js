@@ -27,6 +27,17 @@ export const SETTINGS = {
   ig_poll_minutes: { env: null, secret: false, default: "15" },
   ig_initial_days: { env: null, secret: false, default: "3" },
   ig_auto_enhance: { env: null, secret: false, default: "1" },
+  // Publicação no Instagram
+  public_url: { env: "PUBLIC_URL", secret: false, default: "" }, // endereço público (a Meta baixa as mídias daqui)
+  ig_footer: {
+    env: null,
+    secret: false,
+    default: "📲 Novas vagas todos os dias: siga o perfil e ative as notificações!\n\n#vagas #emprego #vagasdeemprego #oportunidade",
+  },
+  ig_append_footer: { env: null, secret: false, default: "1" },
+  reel_seconds: { env: null, secret: false, default: "8" },
+  // Custos
+  usd_brl: { env: null, secret: false, default: "" }, // cotação para mostrar os custos em reais
 };
 
 const getStmt = db.prepare("SELECT value FROM settings WHERE key = ?");

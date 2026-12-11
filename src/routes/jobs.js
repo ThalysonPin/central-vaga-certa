@@ -14,6 +14,7 @@ import { generatePostText, generateCardContent, generateOpenAIImage, enhanceOpen
 import { jobHashes, findDuplicate } from "../importer.js";
 import { renderCard } from "../services/card.js";
 import { getSetting } from "../settings.js";
+import { queueAutoPosts } from "../automation.js";
 
 const router = Router();
 const upload = multer({
@@ -30,18 +31,22 @@ const JOB_LIST_SQL = `
     (SELECT MIN(p.scheduled_at) FROM posts p WHERE p.job_id = j.id AND p.status = 'scheduled') AS next_scheduled_at
   FROM jobs j LEFT JOIN admins a ON a.id = j.created_by`;
 
-function jobPayload(body) {
+const KINDS = ["job", "post"];
+const kindOf = (value) => (KINDS.includes(value) ? value : "job");
+
+function jobPayload(body, kind = "job") {
   const title = String(body.title || "").trim();
   const text = String(body.text || "").trim();
   const image = body.image || null;
-  if (!title) return { error: "Informe o título da vaga." };
-  if (!text && !image) return { error: "A vaga precisa de um texto ou de uma imagem." };
+  const noun = kind === "post" ? "O post" : "A vaga";
+  if (!title) return { error: kind === "post" ? "Informe um título para o post." : "Informe o título da vaga." };
+  if (!text && !image) return { error: `${noun} precisa de um texto ou de uma imagem.` };
   if (image && !imagePath(image)) return { error: "Imagem inválida. Envie novamente." };
   return {
     data: {
       title: title.slice(0, 200),
-      company: String(body.company || "").trim().slice(0, 200) || null,
-      location: String(body.location || "").trim().slice(0, 200) || null,
+      company: kind === "post" ? null : String(body.company || "").trim().slice(0, 200) || null,
+      location: kind === "post" ? null : String(body.location || "").trim().slice(0, 200) || null,
       text,
       image,
     },
@@ -63,17 +68,17 @@ router.post("/ai/text", async (req, res) => {
   const { image, text, instructions } = req.body || {};
   const imageBase64 = image ? readImageBase64(image) : null;
   if (image && !imageBase64) return res.status(400).json({ error: "Imagem não encontrada." });
-  res.json(await generatePostText({ imageBase64, text, instructions }));
+  res.json(await generatePostText({ imageBase64, text, instructions, kind: kindOf(req.body?.kind), adminId: req.admin.id }));
 });
 
 router.post("/ai/image", async (req, res) => {
   const { text, instructions } = req.body || {};
   const provider = req.body?.provider || getSetting("image_provider");
   const brandName = getSetting("brand_name");
-  const card = await generateCardContent({ text, instructions });
+  const card = await generateCardContent({ text, instructions, kind: kindOf(req.body?.kind), adminId: req.admin.id });
   const buffer =
     provider === "openai"
-      ? await generateOpenAIImage(card, brandName)
+      ? await generateOpenAIImage(card, brandName, { adminId: req.admin.id })
       : await renderCard(card, { brandName, brandColor: getSetting("brand_color") });
   res.json({ image: await saveImage(buffer), card, provider });
 });
@@ -85,7 +90,7 @@ router.post("/images/enhance", async (req, res) => {
   const buffer = image ? readImageBuffer(image) : null;
   if (!buffer) return res.status(400).json({ error: "Imagem não encontrada." });
   const before = await imageSize(buffer);
-  const out = mode === "openai" ? await enhanceOpenAIImage(buffer) : await enhanceBuffer(buffer);
+  const out = mode === "openai" ? await enhanceOpenAIImage(buffer, { adminId: req.admin.id }) : await enhanceBuffer(buffer);
   const name = await saveImage(out, { quality: 92 });
   const after = await imageSize(readImageBuffer(name));
   res.json({ image: name, mode, before, after });
@@ -107,7 +112,7 @@ const SORTS = {
  * "Aprovada" exige cancelar os agendamentos dela (o painel pede confirmação antes).
  * Retorna null em caso de sucesso ou { status, body } com o erro a responder.
  */
-function changeStatus(job, status, cancelSchedules) {
+function changeStatus(job, status, cancelSchedules, { queue = true } = {}) {
   if (!STATUSES.includes(status)) return { status: 400, body: { error: "Status inválido." } };
   if (status === job.status) return null;
   const scheduled = db
@@ -130,11 +135,12 @@ function changeStatus(job, status, cancelSchedules) {
     );
   }
   db.prepare("UPDATE jobs SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), job.id);
+  if (status === "active" && queue) queueAutoPosts(job.id);
   return null;
 }
 
 router.get("/jobs/counts", (req, res) => {
-  const rows = db.prepare("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").all();
+  const rows = db.prepare("SELECT status, COUNT(*) AS n FROM jobs WHERE kind = ? GROUP BY status").all(kindOf(req.query.kind));
   const out = { review: 0, active: 0, archived: 0 };
   for (const r of rows) out[r.status] = r.n;
   res.json(out);
@@ -143,8 +149,8 @@ router.get("/jobs/counts", (req, res) => {
 router.get("/jobs", (req, res) => {
   const status = STATUSES.includes(req.query.status) ? req.query.status : "active";
   const q = String(req.query.q || "").trim();
-  const params = [status];
-  let where = "WHERE j.status = ?";
+  const params = [status, kindOf(req.query.kind)];
+  let where = "WHERE j.status = ? AND j.kind = ?";
   if (q) {
     where += " AND (j.title LIKE ? OR j.company LIKE ? OR j.location LIKE ? OR j.text LIKE ?)";
     const like = `%${q}%`;
@@ -159,7 +165,7 @@ router.get("/jobs/:id", (req, res) => {
   if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
   job.posts = db
     .prepare(
-      `SELECT p.id, p.status, p.scheduled_at, p.finished_at,
+      `SELECT p.id, p.status, p.scheduled_at, p.finished_at, p.auto,
          (SELECT COUNT(*) FROM post_targets t WHERE t.post_id = p.id) AS groups
        FROM posts p WHERE p.job_id = ? ORDER BY (p.status = 'scheduled') DESC, p.scheduled_at DESC LIMIT 20`
     )
@@ -168,23 +174,26 @@ router.get("/jobs/:id", (req, res) => {
 });
 
 router.post("/jobs", async (req, res) => {
-  const { data, error } = jobPayload(req.body || {});
+  const kind = kindOf(req.body?.kind);
+  const { data, error } = jobPayload(req.body || {}, kind);
   if (error) return res.status(400).json({ error });
   const { buffer, ...hashes } = await jobHashes(data.image, data.text);
-  const duplicate = await findDuplicate({ ...hashes, buffer });
+  // Duplicatas só fazem sentido entre vagas (posts podem se repetir de propósito).
+  const duplicate = kind === "job" ? await findDuplicate({ ...hashes, buffer }) : null;
   const info = db
     .prepare(
-      `INSERT INTO jobs (title, company, location, text, image, created_by, image_hash, text_hash)
-       VALUES (@title, @company, @location, @text, @image, @created_by, @image_hash, @text_hash)`
+      `INSERT INTO jobs (title, company, location, text, image, created_by, image_hash, text_hash, kind)
+       VALUES (@title, @company, @location, @text, @image, @created_by, @image_hash, @text_hash, @kind)`
     )
-    .run({ ...data, ...hashes, created_by: req.admin.id });
-  res.status(201).json({ ...db.prepare("SELECT * FROM jobs WHERE id = ?").get(info.lastInsertRowid), duplicate });
+    .run({ ...data, ...hashes, created_by: req.admin.id, kind });
+  const auto = queueAutoPosts(info.lastInsertRowid);
+  res.status(201).json({ ...db.prepare("SELECT * FROM jobs WHERE id = ?").get(info.lastInsertRowid), duplicate, auto });
 });
 
 router.put("/jobs/:id", async (req, res) => {
   const current = db.prepare("SELECT * FROM jobs WHERE id = ?").get(req.params.id);
   if (!current) return res.status(404).json({ error: "Vaga não encontrada." });
-  const { data, error } = jobPayload(req.body || {});
+  const { data, error } = jobPayload(req.body || {}, current.kind);
   if (error) return res.status(400).json({ error });
   const hashes =
     current.image === data.image && current.text === data.text
@@ -192,14 +201,16 @@ router.put("/jobs/:id", async (req, res) => {
       : await jobHashes(data.image, data.text).then(({ buffer, ...h }) => h);
   // "status" muda o status junto com o salvamento; "approve: true" é o atalho de aprovar.
   const wanted = req.body?.approve ? "active" : req.body?.status || current.status;
-  const failure = changeStatus(current, wanted, req.body?.cancel_schedules);
+  const failure = changeStatus(current, wanted, req.body?.cancel_schedules, { queue: false });
   if (failure) return res.status(failure.status).json(failure.body);
   db.prepare(
     `UPDATE jobs SET title=@title, company=@company, location=@location, text=@text, image=@image,
        image_hash=@image_hash, text_hash=@text_hash, updated_at=@now WHERE id=@id`
   ).run({ ...data, ...hashes, now: nowIso(), id: current.id });
   if (current.image && current.image !== data.image) deleteImageIfUnused(db, current.image);
-  res.json(db.prepare("SELECT * FROM jobs WHERE id = ?").get(current.id));
+  // Aprovada agora: entra na fila automática do Instagram já com o conteúdo salvo.
+  const auto = wanted === "active" && current.status !== "active" ? queueAutoPosts(current.id) : [];
+  res.json({ ...db.prepare("SELECT * FROM jobs WHERE id = ?").get(current.id), auto });
 });
 
 router.post("/jobs/:id/approve", (req, res) => {
@@ -207,15 +218,16 @@ router.post("/jobs/:id/approve", (req, res) => {
     .prepare("UPDATE jobs SET status = 'active', updated_at = ? WHERE id = ? AND status = 'review'")
     .run(nowIso(), req.params.id);
   if (!info.changes) return res.status(409).json({ error: "Esta vaga não está aguardando revisão." });
-  res.json({ ok: true });
+  res.json({ ok: true, auto: queueAutoPosts(Number(req.params.id)) });
 });
 
 router.post("/jobs/:id/status", (req, res) => {
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(req.params.id);
   if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
-  const failure = changeStatus(job, req.body?.status, req.body?.cancel_schedules);
+  const failure = changeStatus(job, req.body?.status, req.body?.cancel_schedules, { queue: false });
   if (failure) return res.status(failure.status).json(failure.body);
-  res.json({ ok: true, status: req.body.status });
+  const auto = req.body.status === "active" && job.status !== "active" ? queueAutoPosts(job.id) : [];
+  res.json({ ok: true, status: req.body.status, auto });
 });
 
 router.post("/jobs/:id/archive", (req, res) => {

@@ -3,6 +3,7 @@ import path from "node:path";
 import express from "express";
 import cookieParser from "cookie-parser";
 import { PORT, PUBLIC_DIR, UPLOAD_DIR, APP_NAME } from "./config.js";
+import { getSetting, setSetting, SETTINGS } from "./settings.js";
 import { db } from "./db.js";
 import { requireAuth, cleanupSessions } from "./auth.js";
 import { imagePath } from "./services/images.js";
@@ -12,7 +13,9 @@ import jobRoutes from "./routes/jobs.js";
 import postRoutes from "./routes/posts.js";
 import systemRoutes from "./routes/system.js";
 import instagramRoutes from "./routes/instagram.js";
+import costRoutes from "./routes/costs.js";
 import { startImporter } from "./importer.js";
+import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
 const app = express();
 app.set("trust proxy", true);
@@ -22,7 +25,26 @@ app.use(cookieParser());
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRoutes);
-app.use("/api", requireAuth, jobRoutes, postRoutes, systemRoutes, instagramRoutes);
+// O endereço público é descoberto no primeiro acesso ao painel por um domínio de verdade
+// (a Meta precisa dele para baixar as mídias do Instagram). Pode ser alterado na tela Instagram.
+function rememberPublicUrl(req, res, next) {
+  const host = req.get("host") || "";
+  if (!getSetting("public_url") && !process.env[SETTINGS.public_url.env] && req.protocol === "https" && !/^(localhost|127\.|\[::1\])/.test(host)) {
+    setSetting("public_url", `https://${host}`);
+  }
+  next();
+}
+
+app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes);
+
+// Mídias preparadas para o Instagram: públicas (a Meta não faz login), com nomes aleatórios
+// impossíveis de adivinhar e apagadas depois de 3 dias.
+app.get("/ig-media/:name", (req, res) => {
+  const full = mediaPath(req.params.name);
+  if (!full) return res.status(404).end();
+  res.set("Cache-Control", "public, max-age=3600");
+  res.sendFile(full);
+});
 
 app.get("/uploads/:name", requireAuth, (req, res) => {
   const full = imagePath(req.params.name);
@@ -32,7 +54,7 @@ app.get("/uploads/:name", requireAuth, (req, res) => {
 });
 
 app.use(express.static(PUBLIC_DIR, { index: "index.html" }));
-app.get(/^\/(?!api|uploads).*/, (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
+app.get(/^\/(?!api|uploads|ig-media).*/, (req, res) => res.sendFile(path.join(PUBLIC_DIR, "index.html")));
 
 app.use("/api", (req, res) => res.status(404).json({ error: "Rota não encontrada." }));
 
@@ -60,6 +82,7 @@ function cleanupOrphanImages() {
 setInterval(() => {
   cleanupSessions();
   cleanupOrphanImages();
+  cleanupMedia();
 }, 3600_000);
 
 app.listen(PORT, () => {

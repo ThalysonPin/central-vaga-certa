@@ -22,13 +22,23 @@ function credentials() {
   return { token, igId, version: getSetting("graph_version") || "v27.0" };
 }
 
-async function graph(path, params) {
+/**
+ * Chamada à Graph API. `publish: true` troca as mensagens de erro de permissão para o contexto
+ * de publicação (que exige instagram_content_publish).
+ */
+export async function graph(path, params = {}, { method = "GET", publish = false } = {}) {
   const { token, version } = credentials();
   const url = new URL(`${GRAPH_URL}/${version}/${path}`);
-  for (const [k, v] of Object.entries({ ...params, access_token: token })) url.searchParams.set(k, v);
+  const all = { ...params, access_token: token };
+  const init = { method, signal: AbortSignal.timeout(60_000) };
+  if (method === "GET") {
+    for (const [k, v] of Object.entries(all)) url.searchParams.set(k, v);
+  } else {
+    init.body = new URLSearchParams(all);
+  }
   let res;
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    res = await fetch(url, init);
   } catch (err) {
     throw new InstagramError(`Não foi possível conectar à Graph API: ${err.message}`);
   }
@@ -37,14 +47,27 @@ async function graph(path, params) {
     const e = data?.error || {};
     let message = e.error_user_msg || e.message || `Graph API respondeu ${res.status}`;
     if (e.code === 190) message = "Token da Meta inválido ou expirado. Gere um novo token na tela Instagram.";
-    else if (e.code === 10 || e.code === 200) {
+    else if (publish && (e.code === 10 || e.code === 200)) {
+      message =
+        "O token não tem permissão para publicar (erro #" + e.code + "). Gere um novo token incluindo " +
+        "instagram_content_publish (além de instagram_basic, pages_show_list, pages_read_engagement e business_management).";
+    } else if (publish && e.code === 9 && e.error_subcode === 2207042) {
+      message = "Limite de publicações da Meta atingido para esta conta (máx. 100 por 24 horas).";
+    } else if (publish && (e.error_subcode === 2207052 || /download|fetch|uri/i.test(e.error_user_msg || e.message || ""))) {
+      message =
+        "A Meta não conseguiu baixar a mídia. Confira se o \"Endereço público do sistema\" (tela Instagram) abre de fora " +
+        `com https. Detalhe: ${e.error_user_msg || e.message || "sem detalhes"}`;
+    } else if (e.code === 10 || e.code === 200) {
       message =
         "O token não tem todas as permissões necessárias (erro #" + e.code + "). Gere um novo token com instagram_basic, " +
         "instagram_manage_insights, pages_show_list, pages_read_engagement e business_management " +
         "(e ads_read se a Página estiver em um portfólio empresarial).";
     }
-    else if (e.code === 4 || e.code === 17 || e.code === 32 || e.code === 613) message = "Limite de chamadas da Meta atingido. A próxima sincronização tenta de novo.";
-    else if (e.code === 110 || /business_discovery|username/i.test(e.message || "")) {
+    else if (e.code === 4 || e.code === 17 || e.code === 32 || e.code === 613) {
+      message = publish
+        ? "Limite de chamadas da Meta atingido. Tente de novo em alguns minutos."
+        : "Limite de chamadas da Meta atingido. A próxima sincronização tenta de novo.";
+    } else if (!publish && (e.code === 110 || /business_discovery|username/i.test(e.message || ""))) {
       message = `Perfil não encontrado ou não é conta Comercial/Criador (${e.message || "sem detalhes"}).`;
     }
     throw new InstagramError(message, { code: e.code, status: 502 });
@@ -54,13 +77,17 @@ async function graph(path, params) {
 
 /** Lista as contas do Instagram (Comercial/Criador) ligadas às Páginas do token. */
 export async function detectBusinessAccounts() {
-  const data = await graph("me/accounts", { fields: "name,instagram_business_account{id,username,name}", limit: "100" });
+  const data = await graph("me/accounts", {
+    fields: "name,instagram_business_account{id,username,name,profile_picture_url}",
+    limit: "100",
+  });
   return (data?.data || [])
     .filter((p) => p.instagram_business_account)
     .map((p) => ({
       id: p.instagram_business_account.id,
       username: p.instagram_business_account.username,
       name: p.instagram_business_account.name || p.name,
+      picture: p.instagram_business_account.profile_picture_url || null,
       page: p.name,
     }));
 }
