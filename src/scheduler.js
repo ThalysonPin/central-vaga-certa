@@ -4,22 +4,23 @@ import { getSetting } from "./settings.js";
 import { sendImage, sendText, messageId } from "./services/evolution.js";
 import { readImageBase64 } from "./services/images.js";
 import { publishToInstagram, RetryLater } from "./services/igpublish.js";
+import { offerFooter, trackedText } from "./offers.js";
 
 const CAPTION_LIMIT = 1000; // legendas muito longas são cortadas pelo WhatsApp
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let running = false;
 
-export function finalText(text) {
-  const footer = getSetting("message_footer");
-  const append = getSetting("append_footer") === "1";
+/** Texto final do WhatsApp: achadinhos usam o rodapé próprio (aviso de afiliado), o resto o rodapé do grupo de vagas. */
+export function finalText(text, kind = "job") {
+  const footer = kind === "offer" ? offerFooter() : getSetting("append_footer") === "1" ? String(getSetting("message_footer") || "").trim() : "";
   const body = String(text || "").trim();
-  if (append && footer && !body.includes(footer.trim())) return `${body}\n\n${footer.trim()}`;
+  if (footer && !body.includes(footer)) return body ? `${body}\n\n${footer}` : footer;
   return body;
 }
 
 async function deliver(post, target, cache) {
   if (target.channel === "instagram") return publishToInstagram(post, target, cache);
-  const text = finalText(post.text);
+  const text = await trackedText(post, target, finalText(post.text, post.kind));
   const base64 = post.send_image && post.image ? readImageBase64(post.image) : null;
   if (post.send_image && post.image && !base64) throw new Error("Imagem da publicação não encontrada no servidor.");
 

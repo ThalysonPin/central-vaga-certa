@@ -97,7 +97,7 @@ router.get("/evolution/status", async (req, res) => {
 });
 
 router.get("/groups", (req, res) => {
-  res.json(db.prepare("SELECT * FROM wa_groups ORDER BY enabled DESC, name COLLATE NOCASE").all());
+  res.json(db.prepare("SELECT * FROM wa_groups ORDER BY (enabled OR offers_enabled) DESC, name COLLATE NOCASE").all());
 });
 
 router.post("/groups/sync", async (req, res) => {
@@ -114,12 +114,15 @@ router.post("/groups/sync", async (req, res) => {
       if (!jids.has(row.jid)) db.prepare("DELETE FROM wa_groups WHERE jid = ?").run(row.jid);
     }
   })();
-  res.json(db.prepare("SELECT * FROM wa_groups ORDER BY enabled DESC, name COLLATE NOCASE").all());
+  res.json(db.prepare("SELECT * FROM wa_groups ORDER BY (enabled OR offers_enabled) DESC, name COLLATE NOCASE").all());
 });
 
 router.put("/groups/:jid", (req, res) => {
-  const info = db.prepare("UPDATE wa_groups SET enabled = ? WHERE jid = ?").run(req.body?.enabled ? 1 : 0, req.params.jid);
-  if (!info.changes) return res.status(404).json({ error: "Grupo não encontrado." });
+  // enabled = recebe vagas e posts; offers_enabled = recebe achadinhos
+  const group = db.prepare("SELECT * FROM wa_groups WHERE jid = ?").get(req.params.jid);
+  if (!group) return res.status(404).json({ error: "Grupo não encontrado." });
+  const flag = (key) => (key in (req.body || {}) ? (req.body[key] ? 1 : 0) : group[key]);
+  db.prepare("UPDATE wa_groups SET enabled = ?, offers_enabled = ? WHERE jid = ?").run(flag("enabled"), flag("offers_enabled"), group.jid);
   res.json({ ok: true });
 });
 
@@ -149,7 +152,7 @@ router.get("/dashboard", (req, res) => {
     scheduled: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('scheduled','sending')"),
     sentWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('sent','partial') AND finished_at >= ?", since),
     failedWeek: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('failed','partial') AND finished_at >= ?", since),
-    groups: one("SELECT COUNT(*) AS n FROM wa_groups WHERE enabled = 1"),
+    groups: one("SELECT COUNT(*) AS n FROM wa_groups WHERE enabled = 1 OR offers_enabled = 1"),
   });
 });
 

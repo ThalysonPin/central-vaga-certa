@@ -105,6 +105,7 @@ export function recordOpenAIUsage(data, { operation, model = "gpt-image-1", admi
 export const OPERATION_LABEL = {
   job_text: "Texto de vaga",
   post_text: "Texto de post",
+  offer_text: "Texto de achadinho",
   card: "Arte de vaga (conteúdo)",
   card_post: "Arte de post (conteúdo)",
   image: "Ilustração (OpenAI)",

@@ -2,9 +2,9 @@
 
 # ✅ Central Vaga Certa
 
-**Biblioteca de vagas com IA e publicação automática no WhatsApp e no Instagram**
+**Biblioteca de vagas com IA, achadinhos de afiliados e publicação automática no WhatsApp e no Instagram**
 
-Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e publique (na hora, agendado ou no automático) em grupos de WhatsApp pela Evolution API e no feed, nos stories e nos reels do Instagram.
+Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e publique (na hora, agendado ou no automático) em grupos de WhatsApp pela Evolution API e no feed, nos stories e nos reels do Instagram. Também divulga produtos como afiliado da Shopee, com link rastreado por grupo.
 
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
@@ -13,12 +13,13 @@ Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e p
 ![Docker](https://img.shields.io/badge/Docker-multi--stage-2496ED?logo=docker&logoColor=white)
 ![WhatsApp](https://img.shields.io/badge/WhatsApp-Evolution%20API-25D366?logo=whatsapp&logoColor=white)
 ![Instagram](https://img.shields.io/badge/Instagram-Graph%20API-E4405F?logo=instagram&logoColor=white)
+![Shopee](https://img.shields.io/badge/Shopee-Affiliate%20API-EE4D2D?logo=shopee&logoColor=white)
 
 <img src="docs/screenshots/painel.jpg" alt="Painel da Central Vaga Certa" width="900">
 
 </div>
 
-> **English summary.** Central Vaga Certa is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let Claude write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API and to the feed, stories and reels of connected Instagram accounts (Content Publishing API, with reels rendered from the poster by ffmpeg). Approved jobs can be queued to Instagram automatically, non-job posts (tips, announcements) have their own library, and every AI call is metered with tokens and estimated cost. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
+> **English summary.** Central Vaga Certa is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let Claude write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API and to the feed, stories and reels of connected Instagram accounts (Content Publishing API, with reels rendered from the poster by ffmpeg). Approved jobs can be queued to Instagram automatically, non-job posts (tips, announcements) have their own library, affiliate deals from the Shopee Affiliate Open API (search, price and commission data, one tracked short link per group) can be posted to deal groups, and every AI call is metered with tokens and estimated cost. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
 
 ---
 
@@ -55,6 +56,8 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | **Instagram: feed, stories e reels** | Publica nas contas profissionais conectadas. A arte é adaptada a cada formato (4:5 no feed, 9:16 com fundo desfocado no story) e o Reels é um vídeo vertical gerado da própria arte. A legenda sai sem a formatação do WhatsApp e ganha um rodapé de hashtags. |
 | **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
 | **Outros posts** | Biblioteca separada para avisos, dicas e divulgações que não são vagas, com texto e arte por IA (rótulos como *DICA* ou *AVISO*) e o mesmo fluxo de publicação. |
+| **Achadinhos (afiliados)** | Ofertas da Shopee pelo link do produto ou pela busca da API de afiliados (preço, desconto, comissão e vendas), com texto montado por um modelo editável ou pela IA e imagem com a foto do produto ou uma arte com preço. Cada grupo recebe um link com sub IDs próprios, para o relatório da Shopee mostrar qual grupo vendeu. Também aceita cadastro manual, sem a API. |
+| **Grupos por finalidade** | Cada grupo do WhatsApp recebe vagas e posts, achadinhos ou os dois; a publicação já vem com os grupos certos marcados. |
 | **Agendamentos** | Alterar a data, editar, enviar agora ou cancelar, a partir da biblioteca, do editor da vaga ou da agenda. |
 | **Histórico** | Resultado por destino (grupo ou conta e formato do Instagram, com link do post), erros detalhados e reenvio apenas das falhas. |
 | **Custos de IA** | Tokens e custo estimado de cada chamada ao Claude e à OpenAI, por dia, tipo de uso, modelo e administrador, com projeção para 30 dias e conversão para reais. |
@@ -78,6 +81,10 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
   <tr>
     <td><img src="docs/screenshots/agendamentos.jpg" alt="Agendamentos"><br><sub><b>Agendamentos</b>: envios manuais e automáticos, com enviar agora, alterar a data, editar ou cancelar.</sub></td>
     <td><img src="docs/screenshots/historico.jpg" alt="Histórico de envios"><br><sub><b>Histórico</b>: resultado por destino, link do post no Instagram e reenvio só das falhas.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/achadinhos.jpg" alt="Achadinhos"><br><sub><b>Achadinhos</b>: ofertas da Shopee com preço, desconto, comissão e a arte com preço gerada pelo servidor.</sub></td>
+    <td><img src="docs/screenshots/achadinhos-config.jpg" alt="Configuração dos achadinhos"><br><sub><b>Configuração dos achadinhos</b>: API de afiliados, rastreio por grupo e modelo do texto com prévia.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/outros-posts.jpg" alt="Outros posts"><br><sub><b>Outros posts</b>: avisos e dicas que não são vagas, com arte e texto por IA.</sub></td>
@@ -178,6 +185,8 @@ flowchart TD
 
 **Custo de IA medido em cada chamada.** Toda resposta das APIs traz o uso de tokens; o sistema grava operação, modelo, tokens e custo pela tabela de preços. Com o *fallback* do lado do servidor, uma chamada pode ter duas tentativas cobradas (`usage.iterations`), e cada uma é registrada com o modelo que realmente respondeu. A tela de custos mostra o gasto por dia, tipo de uso, modelo e administrador.
 
+**Achadinhos com link rastreado por grupo.** A API de afiliados da Shopee é GraphQL com assinatura SHA-256 (App ID + timestamp + corpo + senha). O texto da biblioteca guarda um link de afiliado padrão; na hora do envio, o agendador troca esse link por um gerado com sub IDs do destino (sub ID do painel, canal, nome do grupo e número da oferta) e guarda o resultado, então reenvios usam o mesmo link. Se a Shopee falhar nesse momento, a mensagem sai com o link padrão: o rastreio nunca impede o envio. A IA pode reescrever a divulgação, mas o servidor confere se o link de afiliado continua intacto e o recoloca se ele sumir.
+
 **Regras de negócio no servidor.** Só vagas *Aprovadas* podem ser publicadas. Tirar uma vaga de *Aprovada* exige cancelar os agendamentos dela: a API devolve `409` com `needs_confirm` e o painel pede confirmação antes de repetir a ação.
 
 **Segurança.** Senhas com bcrypt, sessão em cookie `httpOnly` com expiração, limite de tentativas de login, segredos mascarados na interface (e bloqueados quando vêm de variáveis de ambiente), uploads validados e normalizados para JPEG com nome aleatório, e imagens servidas apenas para usuários autenticados.
@@ -193,7 +202,7 @@ flowchart TD
 | Back-end | Node.js 22, Express 5, better-sqlite3 (WAL), multer, bcryptjs |
 | Imagens e vídeo | sharp (SVG → PNG, Lanczos, normalização, nitidez, dHash) · ffmpeg (`ffmpeg-static`, Reels a partir da arte) |
 | IA | Claude API (`@anthropic-ai/sdk`, visão + saída estruturada) · OpenAI Images (opcional) |
-| Integrações | Evolution API v1/v2 (WhatsApp) · Meta Graph API v27 (Business Discovery e Content Publishing) |
+| Integrações | Evolution API v1/v2 (WhatsApp) · Meta Graph API v27 (Business Discovery e Content Publishing) · Shopee Affiliate Open API (GraphQL) |
 | Front-end | HTML, CSS e JavaScript puro (sem framework e sem build) |
 | Infra | Docker multi-stage com healthcheck · Coolify · Traefik (Swarm) · nginx · Let's Encrypt |
 
@@ -241,6 +250,10 @@ A leitura usa a API oficial da Meta (Business Discovery) através de uma conta c
 
 Para **publicar** no Instagram, o mesmo token precisa também de `instagram_content_publish`, e as contas precisam ser Comerciais ou de Criador, ligadas a uma Página. Como a Meta baixa as imagens e vídeos do próprio sistema, ele precisa estar num endereço público com HTTPS (detectado automaticamente ou definido em `PUBLIC_URL`). A Meta limita cada conta a 100 publicações a cada 24 horas.
 
+### Achadinhos da Shopee (opcional)
+
+Peça acesso à **Open API** no portal de afiliados da Shopee (affiliate.shopee.com.br). Depois de aprovado, cole o App ID e a Senha em **Achadinhos → Configuração**. Sem a API, as ofertas podem ser cadastradas manualmente com o link gerado no portal. Em **Grupos do WhatsApp**, marque quais grupos recebem achadinhos.
+
 ### Variáveis de ambiente
 
 | Variável | Para quê |
@@ -250,6 +263,7 @@ Para **publicar** no Instagram, o mesmo token precisa também de `instagram_cont
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | IA de texto e de conteúdo das artes |
 | `OPENAI_API_KEY`, `IMAGE_PROVIDER` | Ilustração e restauração de imagem com IA (opcional) |
 | `META_ACCESS_TOKEN`, `IG_BUSINESS_ID`, `GRAPH_API_VERSION` | Importação e publicação no Instagram (opcional) |
+| `SHOPEE_APP_ID`, `SHOPEE_SECRET` | API de afiliados da Shopee (opcional; também podem ser definidos no painel) |
 | `PUBLIC_URL` | Endereço público com HTTPS de onde a Meta baixa as mídias (opcional: é detectado no primeiro acesso) |
 | `FFMPEG_PATH` | Caminho de outro ffmpeg, se não quiser usar o que vem com o `ffmpeg-static` |
 | `SCHEDULER_INTERVAL_SECONDS`, `SEND_DELAY_MS` | Frequência do agendador e pausa entre grupos |
@@ -264,11 +278,13 @@ src/
   auth.js                sessões, senhas e proteção das rotas
   scheduler.js           agendador de publicações (alvos por destino, retomada)
   automation.js          fila automática do Instagram (intervalo e janela por conta)
+  offers.js              achadinhos: modelo de texto, imagem, links rastreados por grupo
   importer.js            importação do Instagram e detecção de duplicatas
-  routes/                auth · vagas, posts e IA · publicações · Instagram · custos · sistema
+  routes/                auth · vagas, posts e IA · publicações · Instagram · achadinhos · custos · sistema
   services/
     ai.js                Claude (texto e conteúdo da arte) e OpenAI (opcional)
-    card.js              arte da vaga ou do post: template SVG adaptativo → PNG
+    card.js              arte da vaga, do post ou da oferta: template SVG adaptativo → PNG
+    shopee.js            cliente da API de afiliados da Shopee (GraphQL assinado)
     evolution.js         cliente da Evolution API (v1 e v2)
     instagram.js         cliente da Graph API (Business Discovery e erros)
     igpublish.js         publicação no Instagram: formatos, Reels com ffmpeg, containers
@@ -287,6 +303,7 @@ Em produção, a aplicação roda no **Coolify** a partir deste repositório (Do
 ## Próximos passos
 
 - Confirmação de duplicatas com IA, comparando as duas vagas antes de exibir o aviso.
+- Relatório de vendas e comissões por grupo dentro do painel (relatório de conversões da Shopee) e outras lojas de afiliados.
 - Métricas de engajamento por grupo e por horário de envio, e alcance dos posts do Instagram (Insights).
 - Testes automatizados de integração (Evolution e Graph API com servidores simulados).
 

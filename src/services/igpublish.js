@@ -171,8 +171,11 @@ export function waToPlain(text) {
 export function igCaption(post) {
   const own = post.ig_caption != null && String(post.ig_caption).trim() !== "";
   let body = (own ? String(post.ig_caption) : waToPlain(post.text)).trim();
-  const footer = String(getSetting("ig_footer") || "").trim();
-  if (getSetting("ig_append_footer") === "1" && footer && !body.includes(footer)) {
+  // Achadinhos usam o aviso de afiliado no lugar do rodapé dos perfis de vagas
+  const footer = post.kind === "offer"
+    ? (getSetting("offer_append_footer") === "1" ? waToPlain(String(getSetting("offer_footer") || "")).trim() : "")
+    : getSetting("ig_append_footer") === "1" ? String(getSetting("ig_footer") || "").trim() : "";
+  if (footer && !body.includes(footer)) {
     body = body ? `${body}\n\n${footer}` : footer;
   }
   if (body.length > CAPTION_MAX) body = `${body.slice(0, CAPTION_MAX - 1).trimEnd()}…`;

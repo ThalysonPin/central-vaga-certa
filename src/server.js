@@ -14,6 +14,7 @@ import postRoutes from "./routes/posts.js";
 import systemRoutes from "./routes/system.js";
 import instagramRoutes from "./routes/instagram.js";
 import costRoutes from "./routes/costs.js";
+import offerRoutes from "./routes/offers.js";
 import { startImporter } from "./importer.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
@@ -23,6 +24,11 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
 
+// Respostas da API nunca vão para o cache do navegador (dados da sessão e do painel)
+app.use("/api", (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRoutes);
 // O endereço público é descoberto no primeiro acesso ao painel por um domínio de verdade
@@ -35,7 +41,7 @@ function rememberPublicUrl(req, res, next) {
   next();
 }
 
-app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes);
+app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes, offerRoutes);
 
 // Mídias preparadas para o Instagram: públicas (a Meta não faz login), com nomes aleatórios
 // impossíveis de adivinhar e apagadas depois de 3 dias.
@@ -71,6 +77,7 @@ function cleanupOrphanImages() {
   const used = new Set([
     ...db.prepare("SELECT image FROM jobs WHERE image IS NOT NULL").all().map((r) => r.image),
     ...db.prepare("SELECT image FROM posts WHERE image IS NOT NULL").all().map((r) => r.image),
+    ...db.prepare("SELECT photo FROM offers WHERE photo IS NOT NULL").all().map((r) => r.photo),
   ]);
   for (const name of fs.readdirSync(UPLOAD_DIR)) {
     if (used.has(name)) continue;

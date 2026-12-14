@@ -36,6 +36,24 @@ export const SETTINGS = {
   },
   ig_append_footer: { env: null, secret: false, default: "1" },
   reel_seconds: { env: null, secret: false, default: "8" },
+  // Achadinhos (afiliados)
+  shopee_app_id: { env: "SHOPEE_APP_ID", secret: false, default: "" },
+  shopee_secret: { env: "SHOPEE_SECRET", secret: true, default: "" },
+  shopee_sub_id: { env: null, secret: false, default: "centralvc" }, // sub ID fixo, aparece nos relatórios da Shopee
+  shopee_track_groups: { env: null, secret: false, default: "1" }, // link com sub ID diferente por grupo
+  offer_template: {
+    env: null,
+    secret: false,
+    default: "🔥 *{titulo}*\n\n💰 *R$ {preco}*\n🏷️ {desconto}% OFF\n⭐ Nota {avaliacao} · {vendidos} vendidos\n\n🛒 Compre aqui: {link}",
+  },
+  offer_footer: {
+    env: null,
+    secret: false,
+    default: "_Link de afiliado: posso ganhar uma comissão, sem custo extra para você. Preço e estoque podem mudar a qualquer momento._",
+  },
+  offer_append_footer: { env: null, secret: false, default: "1" },
+  offer_image: { env: null, secret: false, default: "photo" }, // photo (foto do produto) | card (arte com preço)
+  offer_brand_name: { env: null, secret: false, default: "" }, // nome na arte das ofertas (vazio = nome da marca)
   // Custos
   usd_brl: { env: null, secret: false, default: "" }, // cotação para mostrar os custos em reais
 };

@@ -15,6 +15,7 @@ import { jobHashes, findDuplicate } from "../importer.js";
 import { renderCard } from "../services/card.js";
 import { getSetting } from "../settings.js";
 import { queueAutoPosts } from "../automation.js";
+import { attachOffers } from "../offers.js";
 
 const router = Router();
 const upload = multer({
@@ -31,22 +32,22 @@ const JOB_LIST_SQL = `
     (SELECT MIN(p.scheduled_at) FROM posts p WHERE p.job_id = j.id AND p.status = 'scheduled') AS next_scheduled_at
   FROM jobs j LEFT JOIN admins a ON a.id = j.created_by`;
 
-const KINDS = ["job", "post"];
+const KINDS = ["job", "post", "offer"];
 const kindOf = (value) => (KINDS.includes(value) ? value : "job");
 
 function jobPayload(body, kind = "job") {
   const title = String(body.title || "").trim();
   const text = String(body.text || "").trim();
   const image = body.image || null;
-  const noun = kind === "post" ? "O post" : "A vaga";
-  if (!title) return { error: kind === "post" ? "Informe um título para o post." : "Informe o título da vaga." };
+  const noun = kind === "post" ? "O post" : kind === "offer" ? "A oferta" : "A vaga";
+  if (!title) return { error: kind === "job" ? "Informe o título da vaga." : `Informe um título para ${kind === "offer" ? "a oferta" : "o post"}.` };
   if (!text && !image) return { error: `${noun} precisa de um texto ou de uma imagem.` };
   if (image && !imagePath(image)) return { error: "Imagem inválida. Envie novamente." };
   return {
     data: {
       title: title.slice(0, 200),
-      company: kind === "post" ? null : String(body.company || "").trim().slice(0, 200) || null,
-      location: kind === "post" ? null : String(body.location || "").trim().slice(0, 200) || null,
+      company: kind !== "job" ? null : String(body.company || "").trim().slice(0, 200) || null,
+      location: kind !== "job" ? null : String(body.location || "").trim().slice(0, 200) || null,
       text,
       image,
     },
@@ -157,7 +158,7 @@ router.get("/jobs", (req, res) => {
     params.push(like, like, like, like);
   }
   const order = SORTS[req.query.sort] || SORTS.updated;
-  res.json(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY ${order}`).all(...params));
+  res.json(attachOffers(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY ${order}`).all(...params)));
 });
 
 router.get("/jobs/:id", (req, res) => {
@@ -170,7 +171,7 @@ router.get("/jobs/:id", (req, res) => {
        FROM posts p WHERE p.job_id = ? ORDER BY (p.status = 'scheduled') DESC, p.scheduled_at DESC LIMIT 20`
     )
     .all(job.id);
-  res.json(job);
+  res.json(attachOffers([job])[0]);
 });
 
 router.post("/jobs", async (req, res) => {

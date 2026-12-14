@@ -108,7 +108,8 @@ export function deleteImageIfUnused(db, name) {
   if (!name) return;
   const used =
     db.prepare("SELECT 1 FROM jobs WHERE image = ? LIMIT 1").get(name) ||
-    db.prepare("SELECT 1 FROM posts WHERE image = ? LIMIT 1").get(name);
+    db.prepare("SELECT 1 FROM posts WHERE image = ? LIMIT 1").get(name) ||
+    db.prepare("SELECT 1 FROM offers WHERE photo = ? LIMIT 1").get(name);
   if (used) return;
   const full = imagePath(name);
   if (full) fs.unlinkSync(full);

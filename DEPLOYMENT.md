@@ -20,6 +20,11 @@ Exemplo de produção: https://central-vagacerta.tedsptech.com
   O botão **Testar** em *Instagram → Publicar no Instagram* confere se o endereço responde.
 - O token da Meta precisa da permissão `instagram_content_publish`, além das usadas na importação.
 
+## Achadinhos (Shopee)
+
+- O servidor precisa de saída para `open-api.affiliate.shopee.com.br` (API de afiliados) e para o CDN de imagens da Shopee.
+- App ID e Senha podem ficar no painel (*Achadinhos → Configuração*) ou em `SHOPEE_APP_ID` e `SHOPEE_SECRET`.
+
 ## Proxy / HTTPS
 
 Se o Coolify usa o próprio proxy, basta definir o domínio no recurso.

@@ -116,7 +116,7 @@ addColumn("jobs", "source_caption", "TEXT");
 addColumn("jobs", "image_hash", "TEXT");
 addColumn("jobs", "text_hash", "TEXT");
 addColumn("jobs", "duplicate_of", "INTEGER"); // possível duplicata (imagem muito parecida) — decidido na revisão
-addColumn("jobs", "kind", "TEXT NOT NULL DEFAULT 'job'"); // job (vaga) | post (aviso, dica, divulgação…)
+addColumn("jobs", "kind", "TEXT NOT NULL DEFAULT 'job'"); // job (vaga) | post (aviso, dica, divulgação…) | offer (achadinho)
 db.exec("CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, updated_at)");
 
 // Publicações: tipo do conteúdo, legenda própria do Instagram e marca de automação
@@ -167,5 +167,44 @@ CREATE TABLE IF NOT EXISTS ai_usage (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_usage_time ON ai_usage(created_at);
 `);
+
+// Achadinhos (afiliados): dados do produto de cada oferta da biblioteca (jobs.kind = 'offer')
+db.exec(`
+CREATE TABLE IF NOT EXISTS offers (
+  job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL DEFAULT 'shopee',        -- shopee (outras lojas no futuro) | manual
+  item_id TEXT,
+  shop_id TEXT,
+  product_name TEXT NOT NULL,
+  shop_name TEXT,
+  price REAL,
+  price_max REAL,
+  original_price REAL,
+  discount_rate INTEGER,
+  commission_rate REAL,                           -- fração (0.08 = 8%)
+  commission REAL,                                -- comissão estimada por venda, em R$
+  sales INTEGER,
+  rating REAL,
+  image_url TEXT,
+  product_url TEXT,                               -- link original do produto
+  affiliate_url TEXT NOT NULL,                    -- link de afiliado usado no texto
+  period_end TEXT,                                -- fim da campanha de comissão
+  checked_at TEXT,                                -- última atualização dos dados pela API
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_offers_item ON offers(platform, item_id);
+
+-- Links de afiliado por destino (sub IDs diferentes para saber qual grupo vendeu)
+CREATE TABLE IF NOT EXISTS offer_links (
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  target TEXT NOT NULL,
+  short_link TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (job_id, target)
+);
+`);
+// Grupos: além de vagas/posts (enabled), podem receber achadinhos
+addColumn("wa_groups", "offers_enabled", "INTEGER NOT NULL DEFAULT 0");
+addColumn("offers", "photo", "TEXT"); // foto enviada nas ofertas manuais (base para a arte com preço)
 
 export const nowIso = () => new Date().toISOString();

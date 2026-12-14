@@ -376,3 +376,45 @@ img.avatar { object-fit: cover; }
 .toolbar input#rate { padding: 7px 10px; font-size: 13.5px; }
 @media (max-width: 1000px) { .mini-stats { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .table th:nth-child(3), .table td:nth-child(3) { display: none; } }
+
+/* ---------------------------------------------------------------- Achadinhos (afiliados) */
+.gtag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--brand-50); color: var(--brand-700); margin-right: 6px; white-space: nowrap; }
+.gtag.offer { background: #fff1e6; color: #c2410c; }
+.group-flags { display: flex; gap: 14px; flex-wrap: wrap; }
+.group-flags .flag { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.offer-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.offer-price { font-size: 18px; color: #c2410c; }
+.offer-meta { line-height: 1.4; }
+.offer-box { border: 1px solid #fed7aa; background: #fffaf5; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.offer-box .row { gap: 8px; }
+.badge.shopee { background: #fff1e6; color: #c2410c; border-color: #fed7aa; }
+.setup-steps { display: flex; align-items: center; gap: 10px 22px; flex-wrap: wrap; margin-bottom: 18px; font-size: 14px; }
+.setup-steps > span { display: inline-flex; align-items: center; gap: 6px; }
+.setup-steps svg { width: 18px; height: 18px; color: var(--warn); }
+.setup-steps .done svg { color: var(--ok); }
+.products { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.product { display: flex; flex-direction: column; overflow: hidden; }
+.product-img { position: relative; aspect-ratio: 1; background: #fff; display: grid; place-items: center; border-bottom: 1px solid var(--border); color: var(--muted); }
+.product-img img { width: 100%; height: 100%; object-fit: contain; }
+.product-img svg { width: 36px; height: 36px; }
+.product-off { position: absolute; top: 10px; right: 10px; background: var(--danger); color: #fff; font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 999px; }
+.product-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.product-body h3 { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.commission { margin-top: auto; font-size: 13px; color: var(--ok); background: var(--ok-50); border-radius: 8px; padding: 5px 8px; }
+.product-actions { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.product-actions .btn:first-child { flex: 1; }
+#found .product { flex-direction: row; }
+#found .product-img { width: 150px; flex: none; border-bottom: 0; border-right: 1px solid var(--border); }
+.tpl-chips { margin: 8px 0 4px; }
+.chip-btn { border: 1px solid var(--border); background: var(--surface-2); border-radius: 999px; font: inherit; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 9px; cursor: pointer; color: var(--brand-700); }
+.chip-btn:hover { border-color: var(--brand); background: var(--brand-50); }
+.offer-config { align-items: start; }
+.offer-config section h2 { font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.offer-config hr { border: 0; border-top: 1px solid var(--border); margin: 20px 0 16px; }
+.offer-config .row { gap: 10px; }
+.offer-manual .dropzone { min-height: 220px; }
+@media (max-width: 860px) {
+  .offer-config, .offer-manual { grid-template-columns: 1fr; }
+  #found .product { flex-direction: column; }
+  #found .product-img { width: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+}

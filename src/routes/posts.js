@@ -83,7 +83,8 @@ router.get("/posts", (req, res) => {
 
 router.post("/posts/preview", (req, res) => {
   const text = req.body?.text || "";
-  res.json({ text: finalText(text), ig_caption: igCaption({ text, ig_caption: req.body?.ig_caption }) });
+  const kind = req.body?.kind === "offer" ? "offer" : "job";
+  res.json({ text: finalText(text, kind), ig_caption: igCaption({ text, ig_caption: req.body?.ig_caption, kind }) });
 });
 
 router.post("/posts", (req, res) => {
@@ -95,7 +96,12 @@ router.post("/posts", (req, res) => {
   }
   if (job.status !== "active") {
     return res.status(409).json({
-      error: job.kind === "post" ? "Este post está arquivado. Restaure-o antes de publicar." : "Esta vaga está arquivada. Restaure-a antes de publicar.",
+      error:
+        job.kind === "post"
+          ? "Este post está arquivado. Restaure-o antes de publicar."
+          : job.kind === "offer"
+            ? "Esta oferta está arquivada. Restaure-a antes de publicar."
+            : "Esta vaga está arquivada. Restaure-a antes de publicar.",
     });
   }
 

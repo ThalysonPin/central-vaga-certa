@@ -8,7 +8,8 @@ import sharp from "sharp";
 import { DATA_DIR } from "../src/config.js";
 import { db } from "../src/db.js";
 import { hashPassword } from "../src/auth.js";
-import { renderCard } from "../src/services/card.js";
+import { renderCard, renderOfferCard } from "../src/services/card.js";
+import { applyTemplate, shortTitle } from "../src/offers.js";
 import { saveImage, imageHash } from "../src/services/images.js";
 import { setSetting } from "../src/settings.js";
 
@@ -41,9 +42,12 @@ const groups = [
   ["120363000000000103@g.us", "Vagas Indústria & Logística", 642, 1],
   ["120363000000000104@g.us", "Primeiro Emprego", 455, 1],
   ["120363000000000105@g.us", "Grupo interno da equipe", 8, 0],
+  ["120363000000000106@g.us", "Achadinhos & Promoções", 1310, 0, 1],
+  ["120363000000000107@g.us", "Ofertas do Dia • Sul", 538, 0, 1],
 ];
-const addGroup = db.prepare("INSERT INTO wa_groups (jid, name, size, enabled) VALUES (?, ?, ?, ?)");
-for (const g of groups) addGroup.run(...g);
+const addGroup = db.prepare("INSERT INTO wa_groups (jid, name, size, enabled, offers_enabled) VALUES (?, ?, ?, ?, ?)");
+for (const g of groups) addGroup.run(g[0], g[1], g[2], g[3], g[4] ?? 0);
+db.prepare("UPDATE wa_groups SET offers_enabled = 1 WHERE jid = ?").run("120363000000000102@g.us");
 
 async function art(card, color, { lowQuality = false } = {}) {
   let buf = await renderCard(card, { brandColor: color });
@@ -225,8 +229,54 @@ const addUsage = db.prepare(`INSERT INTO ai_usage (created_at, provider, model, 
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 let seed = 42;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// Achadinhos (ofertas fictícias com fotos desenhadas em SVG)
+setSetting("shopee_app_id", "100200300");
+setSetting("shopee_secret", "demo-secret-0000");
+setSetting("offer_brand_name", "Achadinhos da Central");
+const PRODUCTS = {
+  fone: `<rect width="800" height="800" fill="#eef2ff"/><path d="M220 470v-90a180 180 0 0 1 360 0v90" fill="none" stroke="#1e293b" stroke-width="42" stroke-linecap="round"/><rect x="170" y="430" width="120" height="190" rx="50" fill="#334155"/><rect x="510" y="430" width="120" height="190" rx="50" fill="#334155"/><rect x="200" y="460" width="60" height="130" rx="30" fill="#64748b"/><rect x="540" y="460" width="60" height="130" rx="30" fill="#64748b"/>`,
+  garrafa: `<rect width="800" height="800" fill="#ecfeff"/><rect x="330" y="120" width="140" height="70" rx="18" fill="#0f172a"/><rect x="290" y="180" width="220" height="500" rx="70" fill="#0d9488"/><rect x="290" y="300" width="220" height="40" fill="#0f766e"/><rect x="330" y="360" width="26" height="250" rx="13" fill="#ffffff" opacity=".35"/>`,
+  airfryer: `<rect width="800" height="800" fill="#fff7ed"/><rect x="200" y="170" width="400" height="470" rx="90" fill="#1f2937"/><rect x="250" y="380" width="300" height="210" rx="40" fill="#111827"/><rect x="300" y="420" width="200" height="90" rx="20" fill="#f59e0b" opacity=".85"/><circle cx="400" cy="270" r="45" fill="#374151"/><circle cx="400" cy="270" r="18" fill="#9ca3af"/><rect x="360" y="560" width="80" height="18" rx="9" fill="#374151"/>`,
+  potes: `<rect width="800" height="800" fill="#f0fdf4"/><g><rect x="120" y="330" width="170" height="260" rx="26" fill="#dbeafe" stroke="#93c5fd" stroke-width="8"/><rect x="110" y="290" width="190" height="56" rx="14" fill="#a16207"/></g><g><rect x="315" y="250" width="170" height="340" rx="26" fill="#dbeafe" stroke="#93c5fd" stroke-width="8"/><rect x="305" y="210" width="190" height="56" rx="14" fill="#a16207"/></g><g><rect x="510" y="380" width="170" height="210" rx="26" fill="#dbeafe" stroke="#93c5fd" stroke-width="8"/><rect x="500" y="340" width="190" height="56" rx="14" fill="#a16207"/></g><rect x="90" y="590" width="620" height="24" rx="12" fill="#d1d5db"/>`,
+  relogio: `<rect width="800" height="800" fill="#fdf2f8"/><rect x="330" y="110" width="140" height="580" rx="50" fill="#be185d"/><rect x="250" y="230" width="300" height="340" rx="80" fill="#111827"/><rect x="280" y="262" width="240" height="276" rx="58" fill="#1e3a8a"/><text x="400" y="420" font-family="Arial" font-size="72" font-weight="700" fill="#fff" text-anchor="middle">10:09</text><rect x="552" y="350" width="18" height="70" rx="9" fill="#6b7280"/>`,
+};
+const productPhoto = (key) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800">${PRODUCTS[key]}</svg>`)).jpeg({ quality: 90 }).toBuffer();
+const addOffer = db.prepare(`INSERT INTO offers (job_id, platform, item_id, shop_id, product_name, shop_name, price, original_price, discount_rate,
+  commission_rate, commission, sales, rating, product_url, affiliate_url, period_end, checked_at, created_at)
+  VALUES (@job_id, 'shopee', @item_id, @shop_id, @product_name, @shop_name, @price, @original_price, @discount_rate,
+  @commission_rate, @commission, @sales, @rating, @product_url, @affiliate_url, @period_end, @checked_at, @created_at)`);
+const template = "🔥 *{titulo}*\n\n💰 *R$ {preco}*\n🏷️ {desconto}% OFF\n⭐ Nota {avaliacao} · {vendidos} vendidos\n\n🛒 Compre aqui: {link}";
+async function offer(o, n) {
+  const photo = await productPhoto(o.photo);
+  const data = {
+    item_id: String(23000000000 + n), shop_id: String(400000 + n), product_name: o.name, shop_name: o.shop, price: o.price,
+    original_price: o.discount ? Math.round((o.price / (1 - o.discount / 100)) * 100) / 100 : null, discount_rate: o.discount || null,
+    commission_rate: o.rate, commission: Math.round(o.price * o.rate * 100) / 100, sales: o.sales, rating: o.rating,
+    product_url: `https://shopee.com.br/product/${400000 + n}/${23000000000 + n}`, affiliate_url: `https://s.shopee.com.br/demo${n}`,
+  };
+  const image = await saveImage(o.card ? await renderOfferCard(photo, data, { brandName: "Achadinhos da Central", label: "ACHADINHO" }) : photo);
+  const id = insertJob.run({
+    title: shortTitle(o.name, 46), company: null, location: null, text: applyTemplate(template, data), image,
+    status: o.status || "active", created_by: adminId, created_at: iso(o.updatedH - 2), updated_at: iso(o.updatedH),
+    source: "shopee", source_username: null, source_url: data.product_url, source_posted_at: null, source_caption: null,
+    image_hash: null, duplicate_of: null,
+  }).lastInsertRowid;
+  db.prepare("UPDATE jobs SET kind = 'offer' WHERE id = ?").run(id);
+  addOffer.run({ ...data, job_id: id, period_end: iso(24 * 20), checked_at: iso(o.updatedH), created_at: iso(o.updatedH - 2) });
+  return id;
+}
+ids.fone = await offer({ photo: "fone", name: "Fone de Ouvido Bluetooth sem Fio com Cancelamento de Ruído e Case Carregador", shop: "Loja Som Total", price: 89.9, discount: 40, rate: 0.08, sales: 12450, rating: 4.8, card: true, updatedH: -1 }, 1);
+ids.airfryer = await offer({ photo: "airfryer", name: "Fritadeira Elétrica Air Fryer 4L Antiaderente com Timer", shop: "Casa & Cozinha Oficial", price: 279.9, discount: 22, rate: 0.06, sales: 3810, rating: 4.9, updatedH: -3 }, 2);
+ids.garrafa = await offer({ photo: "garrafa", name: "Garrafa Térmica Inox 1L Mantém Gelado 24h", shop: "Aventura Outdoor", price: 49.9, discount: 0, rate: 0.1, sales: 8920, rating: 4.7, updatedH: -6 }, 3);
+ids.potes = await offer({ photo: "potes", name: "Kit 3 Potes Herméticos de Vidro com Tampa de Bambu", shop: "Organiza Já", price: 64.9, discount: 35, rate: 0.12, sales: 15200, rating: 4.8, card: true, updatedH: -20 }, 4);
+ids.relogio = await offer({ photo: "relogio", name: "Smartwatch Esportivo com Monitor Cardíaco e Notificações", shop: "Tech Fit Store", price: 119.9, discount: 52, rate: 0.07, sales: 6400, rating: 4.6, updatedH: -30 }, 5);
+const offerTargets = [[5, "sent"], [6, "sent"], [1, "sent"]];
+post(ids.potes, -18, "sent", offerTargets);
+post(ids.fone, 3, "scheduled", [[5, "pending"], [6, "pending"]]);
+db.prepare("UPDATE posts SET kind = 'offer' WHERE job_id IN (?, ?)").run(ids.potes, ids.fone);
+
 for (let d = 20; d >= 0; d--) {
-  const plan = [["job_text", 3 + Math.floor(rnd() * 6)], ["card", Math.floor(rnd() * 4)], ["post_text", rnd() < 0.35 ? 1 : 0], ["card_post", rnd() < 0.25 ? 1 : 0], ["enhance", rnd() < 0.15 ? 1 : 0]];
+  const plan = [["job_text", 3 + Math.floor(rnd() * 6)], ["card", Math.floor(rnd() * 4)], ["post_text", rnd() < 0.35 ? 1 : 0], ["card_post", rnd() < 0.25 ? 1 : 0], ["enhance", rnd() < 0.15 ? 1 : 0], ["offer_text", rnd() < 0.4 ? 1 : 0]];
   for (const [op, n] of plan) {
     for (let i = 0; i < n; i++) {
       const at = new Date(now - d * 86400_000 - rnd() * 10 * 3600_000).toISOString();

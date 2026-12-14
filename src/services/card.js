@@ -168,3 +168,62 @@ function iconPath(kind, cx, cy) {
   }
   return `<rect x="${cx - 9}" y="${cy - 11}" width="18" height="22" rx="2" ${s}/><path d="M${cx - 4} ${cy - 5} h2 M${cx + 2} ${cy - 5} h2 M${cx - 4} ${cy + 1} h2 M${cx + 2} ${cy + 1} h2" ${s}/>`;
 }
+
+/**
+ * Arte de achadinho (PNG 1080x1350): foto do produto em destaque, nome, preço e desconto.
+ * Feita só com sharp, sem IA (não tem custo).
+ */
+export async function renderOfferCard(photo, offer, { brandName = "Achadinhos", brandColor = "#1f4fd8", label = "ACHADINHO" } = {}) {
+  const c1 = shade(brandColor, -0.15);
+  const c2 = shade(brandColor, -0.55);
+  const accent = "#facc15";
+  const BOX = { x: 90, y: 190, w: 900, h: 720 };
+  const money = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const titleLines = wrap(offer.product_name || "Oferta", 44, W - 180, 2);
+  const titleY = BOX.y + BOX.h + 72;
+  const price = offer.price != null ? `R$ ${money(offer.price)}` : "";
+  const original = offer.original_price && offer.price && offer.original_price > offer.price ? `R$ ${money(offer.original_price)}` : "";
+  const priceY = titleY + (titleLines.length - 1) * 52 + 150;
+  const originalW = Math.round(original.length * 36 * 0.55);
+  const discount = offer.discount_rate ? `-${offer.discount_rate}%` : "";
+  const labelText = clampText(String(label).toUpperCase(), 20);
+  const labelW = Math.max(240, Math.round(labelText.length * 23 + 90));
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FONT}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${c1}"/>
+      <stop offset="1" stop-color="${c2}"/>
+    </linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#bg)"/>
+  <circle cx="${W - 60}" cy="90" r="240" fill="#ffffff" opacity="0.06"/>
+  <circle cx="40" cy="${H - 40}" r="160" fill="${accent}" opacity="0.10"/>
+  <rect x="90" y="70" width="${labelW}" height="74" rx="37" fill="${accent}"/>
+  <text x="${90 + labelW / 2}" y="120" font-size="34" font-weight="800" fill="#1e293b" text-anchor="middle" letter-spacing="3">${esc(labelText)}</text>
+  <rect x="${BOX.x}" y="${BOX.y}" width="${BOX.w}" height="${BOX.h}" rx="44" fill="#ffffff"/>
+  ${titleLines.map((line, i) => `<text x="${W / 2}" y="${titleY + i * 52}" font-size="44" font-weight="700" fill="#ffffff" text-anchor="middle">${esc(line)}</text>`).join("\n  ")}
+  ${original ? `<text x="${W / 2}" y="${priceY - 92}" font-size="36" font-weight="600" fill="#ffffff" fill-opacity="0.75" text-anchor="middle">${esc(original)}</text>
+  <line x1="${W / 2 - originalW / 2 - 6}" y1="${priceY - 104}" x2="${W / 2 + originalW / 2 + 6}" y2="${priceY - 104}" stroke="#ffffff" stroke-opacity="0.85" stroke-width="4"/>` : ""}
+  ${price ? `<text x="${W / 2}" y="${priceY}" font-size="96" font-weight="800" fill="${accent}" text-anchor="middle" letter-spacing="-1">${esc(price)}</text>` : ""}
+  <text x="${W / 2}" y="${H - 42}" font-size="32" font-weight="700" fill="#ffffff" fill-opacity="0.9" text-anchor="middle" letter-spacing="1">${esc(brandName)}</text>
+</svg>`;
+
+  const pad = 40;
+  const product = await sharp(photo)
+    .rotate()
+    .resize({ width: BOX.w - pad * 2, height: BOX.h - pad * 2, fit: "contain", background: "#ffffff" })
+    .flatten({ background: "#ffffff" })
+    .png()
+    .toBuffer();
+  const base = await sharp(Buffer.from(svg)).png().toBuffer();
+  // A foto entra por baixo do selo de desconto: monta em duas camadas.
+  const withPhoto = await sharp(base).composite([{ input: product, left: BOX.x + pad, top: BOX.y + pad }]).png().toBuffer();
+  if (!discount) return withPhoto;
+  const badge = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="${FONT}">
+    <circle cx="${BOX.x + BOX.w - 20}" cy="${BOX.y + 20}" r="86" fill="#dc2626"/>
+    <text x="${BOX.x + BOX.w - 20}" y="${BOX.y + 36}" font-size="48" font-weight="800" fill="#ffffff" text-anchor="middle">${esc(discount)}</text>
+  </svg>`);
+  return sharp(withPhoto).composite([{ input: badge, left: 0, top: 0 }]).png().toBuffer();
+}

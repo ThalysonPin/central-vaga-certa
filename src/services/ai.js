@@ -69,6 +69,17 @@ Regras obrigatórias:
 - Comece com uma linha de título curta em *negrito* com um emoji. Emojis com moderação.
 - Tamanho ideal: até 700 caracteres. Termine com uma chamada para ação quando fizer sentido.`;
 
+const OFFER_SYSTEM = `Você é o redator de grupos de WhatsApp de achadinhos e promoções no Brasil.
+Escreva a divulgação de UM produto com link de afiliado, a partir dos dados recebidos.
+
+Regras obrigatórias:
+- Português do Brasil, tom animado e direto, sem exageros nem promessas que os dados não sustentam.
+- Use SOMENTE os dados recebidos. Nunca invente preço, desconto, frete grátis, cupom, prazo ou estoque.
+- Copie o preço e o link EXATAMENTE como recebidos. O link precisa aparecer uma única vez, sozinho na linha.
+- Formatação do WhatsApp: *negrito* com um asterisco de cada lado, _itálico_ com sublinhado. Sem Markdown (#, **, listas com "-").
+- Comece com uma linha curta em *negrito* com um emoji, destacando o produto ou a oferta.
+- Até 500 caracteres. Termine com o link de compra.`;
+
 const GENERIC_SCHEMA = {
   type: "object",
   properties: {
@@ -129,7 +140,7 @@ const CARD_SCHEMA = {
 };
 
 function userContent({ imageBase64, text, instructions, kind = "job" }) {
-  const what = kind === "post" ? "do post" : "da vaga";
+  const what = kind === "post" ? "do post" : kind === "offer" ? "da oferta" : "da vaga";
   const content = [];
   if (imageBase64) {
     content.push({
@@ -201,6 +212,18 @@ async function structuredCall(system, schema, input, meta) {
  */
 export async function generatePostText({ imageBase64, text, instructions, kind = "job", adminId = null }) {
   const hasText = Boolean(text && text.trim());
+  if (kind === "offer") {
+    if (!hasText) throw new AIError("A oferta precisa ter o texto com os dados do produto e o link.", 400);
+    const data = await structuredCall(OFFER_SYSTEM, GENERIC_SCHEMA, { text, instructions, kind }, { operation: "offer_text", adminId });
+    // Garantia: o link de afiliado nunca pode sumir nem mudar na reescrita.
+    let out = String(data.text || "").trim();
+    const links = (value) => new Set(String(value).match(/https?:\/\/[^\s*_~)]+/g) || []);
+    const kept = links(out);
+    for (const link of links(text)) {
+      if (!kept.has(link)) out = `${out}\n\n🛒 ${link}`;
+    }
+    return { text: out, company: "", location: "" };
+  }
   if (kind === "post") {
     if (!imageBase64 && !hasText && !(instructions && instructions.trim())) {
       throw new AIError("Envie uma imagem, escreva um texto ou descreva o post nas instruções.", 400);

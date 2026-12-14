@@ -37,6 +37,10 @@ const ICONS = {
   coins: '<circle cx="9" cy="9" r="6"/><path d="M15.9 9.6A6 6 0 1 1 9.6 15.9"/><path d="M9 6.5v5M7.5 8h2.2a1 1 0 0 1 0 2H8.3"/>',
   film: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/>',
   bolt: '<path d="M13 2L4.5 13H12l-1 9 8.5-11H12z"/>',
+  bag: '<path d="M5 7h14l-1 13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>',
+  tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+  link: '<path d="M10 14a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/>',
 };
 const icon = (name) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
@@ -68,6 +72,7 @@ const fmtUsd = (v, digits) => {
 };
 const fmtBrl = (v) => `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtInt = (v) => (Number(v) || 0).toLocaleString("pt-BR");
+const fmtPct = (fraction) => `${(Number(fraction) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
 /** Renderiza a formatação do WhatsApp (*negrito*, _itálico_, ~riscado~, ```mono```). */
 function waFormat(text) {
@@ -165,8 +170,9 @@ async function withScheduleConfirm(run) {
 
 const JOB_STATUS = { review: "Para revisar", active: "Aprovada", archived: "Arquivada" };
 const POST_STATUS = { active: "Ativo", archived: "Arquivado" };
+const OFFER_STATUS = { active: "Ativa", archived: "Arquivada" };
 const statusOptions = (kind, current) =>
-  Object.entries(kind === "post" ? POST_STATUS : JOB_STATUS)
+  Object.entries(kind === "post" ? POST_STATUS : kind === "offer" ? OFFER_STATUS : JOB_STATUS)
     .map(([k, l]) => `<option value="${k}" ${current === k ? "selected" : ""}>${l}</option>`)
     .join("");
 
@@ -289,6 +295,7 @@ const ROUTES = {
   painel: { title: "Painel", icon: "home", render: renderDashboard },
   vagas: { title: "Biblioteca de vagas", icon: "library", render: (view) => renderLibrary(view, "job") },
   posts: { title: "Outros posts", icon: "megaphone", render: (view) => renderLibrary(view, "post") },
+  achadinhos: { title: "Achadinhos", icon: "bag", render: renderOffers },
   instagram: { title: "Instagram", icon: "instagram", render: renderInstagram },
   agendamentos: { title: "Agendamentos", icon: "clock", render: renderScheduled },
   historico: { title: "Histórico de envios", icon: "history", render: renderHistory },
@@ -376,7 +383,7 @@ function renderShell() {
           </div>
           <div class="row">
             <a class="status-pill" id="wa-status" href="#/configuracoes"><span class="dot"></span>WhatsApp…</a>
-            <button class="btn" id="new-job">${icon("plus")}<span>${route === "posts" ? "Novo post" : "Nova vaga"}</span></button>
+            <button class="btn" id="new-job">${icon("plus")}<span>${route === "posts" ? "Novo post" : route === "achadinhos" ? "Nova oferta" : "Nova vaga"}</span></button>
           </div>
         </header>
         <div class="content" id="view"></div>
@@ -389,7 +396,7 @@ function renderShell() {
   };
   $("#menu-btn").onclick = () => $(".shell").classList.toggle("nav-open");
   $(".sidebar").addEventListener("click", (e) => e.target.closest("a") && $(".shell").classList.remove("nav-open"));
-  $("#new-job").onclick = () => openJobEditor(null, { kind: route === "posts" ? "post" : "job" });
+  $("#new-job").onclick = () => (route === "achadinhos" ? openOfferAdd() : openJobEditor(null, { kind: route === "posts" ? "post" : "job" }));
   refreshStatus();
   refreshReviewBadge();
   Promise.resolve(ROUTES[route].render($("#view"))).catch((err) => {
@@ -478,7 +485,7 @@ async function renderDashboard(view) {
 // ------------------------------------------------------------------ biblioteca
 const savedSort = (() => { try { return localStorage.getItem("cvc_sort") || "updated"; } catch { return "updated"; } })();
 // Estado separado para a biblioteca de vagas e para a de outros posts
-const libraryStates = { job: { tab: null, q: "", sort: savedSort }, post: { tab: null, q: "", sort: savedSort } };
+const libraryStates = { job: { tab: null, q: "", sort: savedSort }, post: { tab: null, q: "", sort: savedSort }, offer: { tab: null, q: "", sort: savedSort } };
 const libraryState = libraryStates.job;
 const SORT_OPTIONS = [
   ["updated", "Última atualização"],
@@ -488,10 +495,11 @@ const SORT_OPTIONS = [
 ];
 
 async function renderLibrary(view, kind = "job") {
-  const isPost = kind === "post";
+  const isPost = kind !== "job"; // posts e ofertas: sem revisão, sem empresa/local
+  const isOffer = kind === "offer";
   const libraryState = libraryStates[kind];
   const counts = isPost
-    ? await api("/jobs/counts?kind=post").catch(() => ({ review: 0, active: 0, archived: 0 }))
+    ? await api(`/jobs/counts?kind=${kind}`).catch(() => ({ review: 0, active: 0, archived: 0 }))
     : (await refreshReviewBadge()) || { review: 0, active: 0, archived: 0 };
   if (isPost) refreshReviewBadge();
   if (!libraryState.tab || (isPost && libraryState.tab === "review")) libraryState.tab = !isPost && counts.review ? "review" : "active";
@@ -501,15 +509,15 @@ async function renderLibrary(view, kind = "job") {
     <div class="toolbar">
       <div class="tabs">
         ${isPost ? "" : tab("review", "Para revisar")}
-        ${tab("active", isPost ? "Ativos" : "Ativas")}
-        ${tab("archived", isPost ? "Arquivados" : "Arquivadas")}
+        ${tab("active", isPost && !isOffer ? "Ativos" : "Ativas")}
+        ${tab("archived", isPost && !isOffer ? "Arquivados" : "Arquivadas")}
       </div>
-      <input type="search" id="q" placeholder="${isPost ? "Buscar por título ou texto…" : "Buscar por cargo, empresa, cidade…"}" value="${esc(libraryState.q)}">
+      <input type="search" id="q" placeholder="${isOffer ? "Buscar por produto ou texto…" : isPost ? "Buscar por título ou texto…" : "Buscar por cargo, empresa, cidade…"}" value="${esc(libraryState.q)}">
       <label class="sort-label"><span>Ordenar por</span>
         <select id="sort">${SORT_OPTIONS.map(([v, l]) => `<option value="${v}" ${libraryState.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       </label>
     </div>
-    ${isPost ? `<p class="muted small" style="margin:-6px 0 16px">Avisos, dicas, divulgações e tudo o que não é vaga. Publique nos grupos do WhatsApp e no Instagram, na hora ou agendado.</p>` : ""}
+    ${isPost && !isOffer ? `<p class="muted small" style="margin:-6px 0 16px">Avisos, dicas, divulgações e tudo o que não é vaga. Publique nos grupos do WhatsApp e no Instagram, na hora ou agendado.</p>` : ""}
     <div id="jobs"><div class="muted">Carregando…</div></div>`;
   $("#sort", view).onchange = (e) => {
     libraryState.sort = e.target.value;
@@ -544,14 +552,18 @@ async function renderLibrary(view, kind = "job") {
     }
     if (!jobs.length) {
       const fresh = libraryState.tab === "active" && !libraryState.q;
-      box.innerHTML = isPost
+      box.innerHTML = isOffer
+        ? `<div class="card empty">${icon("bag")}<h3>${libraryState.q ? "Nenhuma oferta encontrada" : libraryState.tab === "archived" ? "Nenhuma oferta arquivada" : "Nenhuma oferta ainda"}</h3>
+            <p>${fresh ? "Adicione produtos da Shopee colando o link ou buscando na aba Buscar na Shopee." : ""}</p>
+            ${fresh ? `<button class="btn" id="empty-new">${icon("plus")}Adicionar oferta</button>` : ""}</div>`
+        : isPost
         ? `<div class="card empty">${icon("megaphone")}<h3>${libraryState.q ? "Nenhum post encontrado" : libraryState.tab === "archived" ? "Nenhum post arquivado" : "Nenhum post ainda"}</h3>
             <p>${fresh ? "Crie avisos, dicas de carreira ou divulgações. A IA escreve o texto e cria a arte para você." : ""}</p>
             ${fresh ? `<button class="btn" id="empty-new">${icon("plus")}Criar primeiro post</button>` : ""}</div>`
         : `<div class="card empty">${icon("library")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : libraryState.tab === "archived" ? "Nenhuma vaga arquivada" : "Sua biblioteca está vazia"}</h3>
             <p>${fresh ? "Cadastre uma vaga com imagem e/ou texto. A IA completa o que faltar." : ""}</p>
             ${fresh ? `<button class="btn" id="empty-new">${icon("plus")}Cadastrar primeira vaga</button>` : ""}</div>`;
-      $("#empty-new", box)?.addEventListener("click", () => openJobEditor(null, { kind }));
+      $("#empty-new", box)?.addEventListener("click", () => (isOffer ? openOfferAdd() : openJobEditor(null, { kind })));
       return;
     }
     box.innerHTML = `<div class="jobs">${jobs.map(jobCard).join("")}</div>`;
@@ -600,12 +612,12 @@ async function renderLibrary(view, kind = "job") {
       });
     }
     if (action === "delete") {
-      const noun = isPost ? "post" : "vaga";
-      const ok = await confirmDialog({ title: `Excluir ${noun}`, message: `${isPost ? "O post será removido" : "A vaga será removida"} da biblioteca. O histórico de envios é mantido. Deseja continuar?`, confirm: "Excluir", danger: true });
+      const noun = isOffer ? "oferta" : isPost ? "post" : "vaga";
+      const ok = await confirmDialog({ title: `Excluir ${noun}`, message: `${isPost && !isOffer ? "O post será removido" : `A ${noun} será removida`} da biblioteca. O histórico de envios é mantido. Deseja continuar?`, confirm: "Excluir", danger: true });
       if (!ok) return;
       await withBusy(btn, async () => {
         await api(`/jobs/${id}`, { method: "DELETE" });
-        toast(isPost ? "Post excluído." : "Vaga excluída.", "success");
+        toast(isOffer ? "Oferta excluída." : isPost ? "Post excluído." : "Vaga excluída.", "success");
         loadJobs();
       });
     }
@@ -617,6 +629,7 @@ async function renderLibrary(view, kind = "job") {
 
 function jobCard(j) {
   const isPost = j.kind === "post";
+  const isOffer = j.kind === "offer";
   const badges = [];
   if (j.next_scheduled_at) badges.push(`<button class="badge brand badge-btn" data-action="schedules" data-id="${j.id}" title="Ver, alterar data ou cancelar agendamentos">${icon("clock").replace("<svg", '<svg width="12" height="12"')} ${esc(fmtDate(j.next_scheduled_at))}</button>`);
   if (j.times_sent) badges.push(`<span class="badge ok">${isPost ? "Publicado" : "Publicada"} ${j.times_sent}x</span>`);
@@ -638,7 +651,7 @@ function jobCard(j) {
       <div class="job-body">
         ${source}
         <h3>${esc(j.title)}</h3>
-        ${isPost ? "" : `<div class="job-meta">${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa/local não informados")}</div>`}
+        ${isOffer ? offerSummary(j.offer) : isPost ? "" : `<div class="job-meta">${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa/local não informados")}</div>`}
         <div class="job-badges">${badges.join("")}</div>
         <div class="job-foot">
           <span class="small muted" title="Última atualização">${icon("refresh").replace("<svg", '<svg width="12" height="12" style="vertical-align:-1px"')} ${esc(fmtDate(j.updated_at))}</span>
@@ -663,6 +676,21 @@ function jobCard(j) {
     </article>`;
 }
 
+/** Preço, desconto e comissão no card da oferta. */
+function offerSummary(o) {
+  if (!o) return "";
+  const ended = o.period_end && new Date(o.period_end).getTime() < Date.now();
+  return `<div class="offer-line">
+      ${o.price != null ? `<strong class="offer-price">${fmtBrl(o.price)}</strong>` : ""}
+      ${o.original_price ? `<s class="small muted">${fmtBrl(o.original_price)}</s>` : ""}
+      ${o.discount_rate ? `<span class="badge danger">-${o.discount_rate}%</span>` : ""}
+    </div>
+    <div class="small muted offer-meta">${[
+      o.commission_rate != null ? `Comissão ${fmtPct(o.commission_rate)}${o.commission ? ` (~${fmtBrl(o.commission)})` : ""}` : o.platform === "manual" ? "Cadastro manual" : "",
+      o.checked_at ? `atualizado ${fmtRelative(o.checked_at)}` : "",
+    ].filter(Boolean).map(esc).join(" · ")}${ended ? ' · <span style="color:var(--danger)">campanha encerrada</span>' : ""}</div>`;
+}
+
 function reloadView() {
   const view = $("#view");
   if (!view) return;
@@ -685,15 +713,17 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   const imageHistory = [];
   const isReview = job.status === "review";
   const kind = job.kind || "job";
-  const isPost = kind === "post";
+  const isPost = kind !== "job"; // posts e ofertas: sem empresa/local e sem revisão
+  const isOffer = kind === "offer";
+  const offer = isOffer ? job.offer || null : null;
   const fromInstagram = job.source === "instagram";
   const defaultProvider = settings?.image_provider?.value || "card";
   const hasOpenAI = settings?.openai_api_key?.isSet;
 
   const m = openModal(`
-    <div class="modal-head"><h2>${isPost ? (id ? "Editar post" : "Novo post") : id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-head"><h2>${isOffer ? "Editar oferta" : isPost ? (id ? "Editar post" : "Novo post") : id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
     <div class="modal-body">
-      ${isPost && !id ? `<div class="source-banner">${icon("megaphone")}<div style="flex:1">Posts que não são vagas: avisos para o grupo, dicas de carreira, divulgação de cursos, eventos ou do seu site. Escreva o texto (ou peça para a IA) e, se quiser, gere uma arte.</div></div>` : ""}
+      ${kind === "post" && !id ? `<div class="source-banner">${icon("megaphone")}<div style="flex:1">Posts que não são vagas: avisos para o grupo, dicas de carreira, divulgação de cursos, eventos ou do seu site. Escreva o texto (ou peça para a IA) e, se quiser, gere uma arte.</div></div>` : ""}
       ${fromInstagram ? `<div class="source-banner">
         ${icon("instagram")}<div style="flex:1">Importada do feed de <strong>@${esc(job.source_username)}</strong>${job.source_posted_at ? `, publicada em ${esc(fmtDate(job.source_posted_at))}` : ""}.
         ${isReview ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}</div>
@@ -702,7 +732,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       ${isReview && job.duplicate_of ? `<div class="dup-banner">A imagem é muito parecida com a vaga <strong>#${job.duplicate_of}${job.duplicate_title ? ` — ${esc(job.duplicate_title)}` : ""}</strong>. Se for a mesma vaga, clique em <strong>Descartar</strong>. ${job.duplicate_title ? `<button type="button" class="link-btn" id="open-dup">Abrir a outra vaga</button>` : ""}</div>` : ""}
       <div class="editor">
         <div>
-          <div class="label" style="margin-bottom:6px">${isPost ? "Imagem do post (opcional no WhatsApp, obrigatória no Instagram)" : "Imagem da vaga"}</div>
+          <div class="label" style="margin-bottom:6px">${isOffer ? "Imagem da oferta" : isPost ? "Imagem do post (opcional no WhatsApp, obrigatória no Instagram)" : "Imagem da vaga"}</div>
           <div class="dropzone" id="dz" tabindex="0"></div>
           <input type="file" id="file" accept="image/*" hidden>
           <div class="image-actions">
@@ -722,7 +752,14 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
             </div>
             <div class="small" id="enh-info" style="margin-top:8px"></div>
           </div>
-          <div class="ai-box" style="margin-top:14px">
+          ${isOffer ? `<div class="ai-box" style="margin-top:14px">
+            <div class="label" style="margin-bottom:4px">${smallIcon("image")} Imagem da oferta</div>
+            <div class="small muted" style="margin-bottom:10px">Troque entre a foto do produto e a arte com preço e desconto. Não usa IA (sem custo).</div>
+            <div class="row">
+              <button class="btn secondary sm" id="of-photo">${icon("image")}Foto do produto</button>
+              <button class="btn secondary sm" id="of-card">${icon("tag")}Arte com preço</button>
+            </div>
+          </div>` : `<div class="ai-box" style="margin-top:14px">
             <div class="label" style="margin-bottom:8px">${icon("sparkles").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Gerar imagem com IA</div>
             <div class="small muted" style="margin-bottom:10px">Cria uma arte a partir do texto ${isPost ? "do post" : "da vaga"}.</div>
             <div class="row">
@@ -732,11 +769,12 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               </select>
               <button class="btn ai sm" id="gen-img">${icon("sparkles")}Gerar</button>
             </div>
-          </div>
+          </div>`}
         </div>
         <div>
+          ${isOffer ? offerEditorBox(offer) : ""}
           ${isPost
-            ? `<div class="field"><label for="title">Título *</label><input id="title" type="text" value="${esc(draft.title)}" placeholder="Ex.: Dica de currículo, Aviso do grupo"><span class="hint">Serve para organizar a biblioteca e o histórico; não é enviado.</span></div>`
+            ? `<div class="field"><label for="title">Título *</label><input id="title" type="text" value="${esc(draft.title)}" placeholder="${isOffer ? "Nome curto do produto" : "Ex.: Dica de currículo, Aviso do grupo"}"><span class="hint">Serve para organizar a biblioteca e o histórico; não é enviado.</span></div>`
             : `<div class="field"><label for="title">Título / cargo *</label><input id="title" type="text" value="${esc(draft.title)}" placeholder="Ex.: Auxiliar Administrativo"></div>
           <div class="grid-2">
             <div class="field"><label for="company">Empresa</label><input id="company" type="text" value="${esc(draft.company || "")}"></div>
@@ -750,18 +788,18 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               </div>
               <button class="btn ai sm" id="gen-text">${icon("sparkles")}<span>Gerar texto</span></button>
             </div>
-            <input type="text" id="instructions" placeholder="${isPost ? "Sobre o que é o post? (ex.: divulgar o site vagacerta.tedsptech.com com 3 benefícios)" : "Instruções opcionais (ex.: destacar que é para PCD, tom mais formal…)"}" style="margin-top:10px">
+            <input type="text" id="instructions" placeholder="${isOffer ? "Instruções opcionais (ex.: destacar que é ótimo para presente, tom mais divertido…)" : isPost ? "Sobre o que é o post? (ex.: divulgar o site vagacerta.tedsptech.com com 3 benefícios)" : "Instruções opcionais (ex.: destacar que é para PCD, tom mais formal…)"}" style="margin-top:10px">
           </div>
           <div class="field">
             <div class="row"><label for="text">Texto da publicação</label><span class="spacer"></span>
               <button type="button" class="link-btn hidden" id="restore-caption">${icon("undo").replace("<svg", '<svg width="13" height="13" style="vertical-align:-2px"')} Legenda original do Instagram</button>
               <span class="small muted" id="count"></span></div>
-            <textarea id="text" rows="12" placeholder="${isPost ? "Escreva o post, ou descreva o assunto acima e clique em Gerar texto." : "Cole aqui o texto da vaga, ou envie a imagem e gere o texto com IA."}">${esc(draft.text)}</textarea>
+            <textarea id="text" rows="12" placeholder="${isOffer ? "Texto da oferta com o preço e o link de afiliado." : isPost ? "Escreva o post, ou descreva o assunto acima e clique em Gerar texto." : "Cole aqui o texto da vaga, ou envie a imagem e gere o texto com IA."}">${esc(draft.text)}</textarea>
             <span class="hint">Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~.</span>
           </div>
           <div class="label" style="margin-bottom:6px">Pré-visualização</div>
           <div class="wa"><div class="wa-bubble" id="preview"></div></div>
-          ${id ? `<div class="row" style="margin:20px 0 6px"><span class="label">Agendamentos ${isPost ? "deste post" : "desta vaga"}</span><span class="spacer"></span>
+          ${id ? `<div class="row" style="margin:20px 0 6px"><span class="label">Agendamentos ${isOffer ? "desta oferta" : isPost ? "deste post" : "desta vaga"}</span><span class="spacer"></span>
               ${job.status === "active" ? `<button type="button" class="btn ghost sm" id="new-sched">${icon("plus")}Novo agendamento</button>` : ""}</div>
             <div class="sched-box" id="job-scheds"><div class="small muted">Carregando…</div></div>` : ""}
         </div>
@@ -778,7 +816,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
            <button class="btn secondary" id="approve">${icon("check")}Aprovar</button>
            <button class="btn" id="save-publish">${icon("send")}Aprovar e publicar</button>`
         : `<button class="btn secondary" data-close>Cancelar</button>
-           <button class="btn secondary" id="save">${isPost ? "Salvar post" : "Salvar na biblioteca"}</button>
+           <button class="btn secondary" id="save">${isOffer ? "Salvar oferta" : isPost ? "Salvar post" : "Salvar na biblioteca"}</button>
            <button class="btn" id="save-publish">${icon("send")}Salvar e publicar</button>`}
     </div>`);
   const el = m.el;
@@ -801,14 +839,18 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   function syncHints() {
     const hasText = f("#text").value.trim().length > 0;
     const hasInstructions = f("#instructions").value.trim().length > 0;
-    f("#ai-text-hint").textContent = isPost
+    f("#ai-text-hint").textContent = isOffer
+      ? "Reescreve a divulgação mantendo o preço e o link."
+      : isPost
       ? hasText ? "Reescreve e formata o post para o WhatsApp." : draft.image ? "Lê a imagem e escreve o post." : "Descreva o assunto no campo abaixo e a IA escreve o post."
       : draft.image
       ? hasText ? "Reescreve o texto usando a imagem e o texto atual." : "Lê a imagem da vaga e escreve a publicação."
       : hasText ? "Melhora e formata o texto atual para o WhatsApp." : "Envie uma imagem ou cole um texto para usar a IA.";
-    f("#gen-text").disabled = !draft.image && !hasText && !(isPost && hasInstructions);
-    f("#gen-img").disabled = !hasText;
-    f("#gen-img").title = hasText ? "" : "Escreva ou gere o texto primeiro";
+    f("#gen-text").disabled = isOffer ? !hasText : !draft.image && !hasText && !(isPost && hasInstructions);
+    if (f("#gen-img")) {
+      f("#gen-img").disabled = !hasText;
+      f("#gen-img").title = hasText ? "" : "Escreva ou gere o texto primeiro";
+    }
   }
   function setImage(name) {
     if (name === draft.image) return;
@@ -905,7 +947,8 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       toast("Texto gerado! Revise antes de salvar.", "success");
     }, "Gerando…");
 
-  f("#gen-img").onclick = async (e) => {
+  if (isOffer) bindOfferEditor({ f, id, offer, draft, setImage, syncImage, syncHints, syncPreview });
+  if (f("#gen-img")) f("#gen-img").onclick = async (e) => {
     if (draft.image) {
       const ok = await confirmDialog({ title: "Substituir imagem?", message: "A imagem atual será substituída pela arte gerada com IA.", confirm: "Gerar nova imagem" });
       if (!ok) return;
@@ -937,16 +980,17 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       ...(status ? { status } : {}),
     };
     if (thenPublish && status && status !== "active") {
-      return toast(isPost ? 'Para publicar, o status precisa ser "Ativo".' : 'Para publicar, o status precisa ser "Aprovada".', "error");
+      return toast(kind === "post" ? 'Para publicar, o status precisa ser "Ativo".' : isOffer ? 'Para publicar, o status precisa ser "Ativa".' : 'Para publicar, o status precisa ser "Aprovada".', "error");
     }
-    const saved = await withBusy(btn, () =>
-      withScheduleConfirm((extra) =>
+    const saved = await withBusy(btn, async () => {
+      if (isOffer) await api(`/offers/${id}`, { method: "PUT", body: offerFormData(f) });
+      return withScheduleConfirm((extra) =>
         id ? api(`/jobs/${id}`, { method: "PUT", body: { ...body, ...extra } }) : api("/jobs", { method: "POST", body })
-      )
-    );
+      );
+    });
     if (!saved) return;
     m.close();
-    toast(isPost ? (id ? "Post atualizado." : "Post salvo.") : approve ? "Vaga aprovada." : id ? "Vaga atualizada." : "Vaga adicionada à biblioteca.", "success");
+    toast(isOffer ? "Oferta atualizada." : isPost ? (id ? "Post atualizado." : "Post salvo.") : approve ? "Vaga aprovada." : id ? "Vaga atualizada." : "Vaga adicionada à biblioteca.", "success");
     autoToast(saved.auto);
     if (saved.duplicate) toast(`Atenção: parece igual à vaga "${saved.duplicate.title}" (${saved.duplicate.reason}).`, "error");
     reloadView();
@@ -970,8 +1014,8 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   }
   f("#job-status")?.addEventListener("change", (e) => {
     const label = f("#save");
-    const labels = isPost ? POST_STATUS : JOB_STATUS;
-    if (label && !isReview) label.textContent = e.target.value === job.status ? (isPost ? "Salvar post" : "Salvar na biblioteca") : `Salvar como "${labels[e.target.value]}"`;
+    const labels = isOffer ? OFFER_STATUS : isPost ? POST_STATUS : JOB_STATUS;
+    if (label && !isReview) label.textContent = e.target.value === job.status ? (isOffer ? "Salvar oferta" : isPost ? "Salvar post" : "Salvar na biblioteca") : `Salvar como "${labels[e.target.value]}"`;
   });
 
   syncImage();
@@ -991,6 +1035,10 @@ function waToPlain(text) {
     .replace(new RegExp(`(^|[\\s(])~(?!\\s)([^~\\n]+?)~${end}`, "gm"), "$1$2");
 }
 
+/** Etiquetas de uso do grupo (vagas e/ou achadinhos). */
+const groupTags = (g) =>
+  `${g.enabled ? '<span class="gtag">Vagas</span>' : ""}${g.offers_enabled ? '<span class="gtag offer">Achadinhos</span>' : ""}`;
+
 async function openPublish({ jobId, post }) {
   let job, groups, settings, accounts;
   try {
@@ -1008,13 +1056,16 @@ async function openPublish({ jobId, post }) {
     return openJobEditor(job.id);
   }
   const editing = Boolean(post);
-  const isPost = (editing ? post.kind : job.kind) === "post";
+  const contentKind = editing ? post.kind : job.kind;
+  const isPost = contentKind === "post";
+  const isOffer = contentKind === "offer";
   const waTargets = editing ? post.targets.filter((t) => t.channel !== "instagram") : [];
   const igTargets = editing ? post.targets.filter((t) => t.channel === "instagram") : [];
-  const active = groups.filter((g) => g.enabled);
-  const selected = new Set(editing ? waTargets.map((t) => t.group_jid) : active.map((g) => g.jid));
+  // Achadinhos vêm com os grupos de achadinhos marcados; vagas e posts, com os grupos de vagas.
+  const forKind = (g) => Boolean(isOffer ? g.offers_enabled : g.enabled);
+  const selected = new Set(editing ? waTargets.map((t) => t.group_jid) : groups.filter(forKind).map((g) => g.jid));
   // No modo de edição, mostra também grupos já escolhidos que foram desativados depois.
-  const choices = groups.filter((g) => g.enabled || selected.has(g.jid));
+  const choices = groups.filter((g) => g.enabled || g.offers_enabled || selected.has(g.jid));
   const igSelected = new Set(igTargets.map((t) => `${t.ig_account_id}:${t.ig_format}`));
   const igChoices = accounts.filter((a) => a.enabled || igTargets.some((t) => t.ig_account_id === a.id));
   const draft = {
@@ -1024,21 +1075,25 @@ async function openPublish({ jobId, post }) {
     igCaption: editing ? post.ig_caption || "" : "",
   };
   const title = editing ? post.job_title : job.title;
-  const footer = settings.append_footer.value === "1" ? settings.message_footer.value : "";
-  const igFooter = settings.ig_append_footer?.value === "1" ? settings.ig_footer?.value || "" : "";
+  const footer = isOffer
+    ? settings.offer_append_footer?.value === "1" ? settings.offer_footer?.value || "" : ""
+    : settings.append_footer.value === "1" ? settings.message_footer.value : "";
+  const igFooter = isOffer
+    ? settings.offer_append_footer?.value === "1" ? waToPlain(settings.offer_footer?.value || "") : ""
+    : settings.ig_append_footer?.value === "1" ? settings.ig_footer?.value || "" : "";
   const defaultWhen = new Date(Date.now() + 60 * 60000);
   defaultWhen.setMinutes(0, 0, 0);
   const igPreview = { format: "feed", cache: {} };
 
   const m = openModal(`
-    <div class="modal-head"><h2>${editing ? "Editar agendamento" : isPost ? "Publicar post" : "Publicar vaga"} · ${esc(title)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-head"><h2>${editing ? "Editar agendamento" : isOffer ? "Publicar oferta" : isPost ? "Publicar post" : "Publicar vaga"} · ${esc(title)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
     <div class="modal-body">
       <div class="publish">
         <div>
           <div class="field">
             <label for="ptext">Texto que será enviado</label>
             <textarea id="ptext" rows="11">${esc(draft.text)}</textarea>
-            <span class="hint">As alterações valem para este envio.${footer ? " O rodapé padrão do WhatsApp é adicionado automaticamente." : ""}</span>
+            <span class="hint">As alterações valem para este envio.${footer ? (isOffer ? " O aviso de link de afiliado é adicionado automaticamente." : " O rodapé padrão do WhatsApp é adicionado automaticamente.") : ""}${isOffer && settings.shopee_track_groups?.value === "1" ? " Cada grupo recebe um link com rastreio próprio." : ""}</span>
           </div>
           ${!editing ? `<label class="check" style="margin-bottom:14px"><input type="checkbox" id="save-text"> Salvar este texto também na biblioteca</label>` : ""}
           ${draft.image ? `<label class="check" style="margin-bottom:18px"><input type="checkbox" id="send-image" ${draft.sendImage ? "checked" : ""}> Enviar com a imagem no WhatsApp</label>` : `<p class="small muted" style="margin-top:0">Sem imagem: no WhatsApp vai só o texto, e o Instagram fica indisponível.</p>`}
@@ -1057,7 +1112,8 @@ async function openPublish({ jobId, post }) {
           ${choices.length
             ? `<div class="group-picker">${choices.map((g) => `
                 <label><input type="checkbox" data-wa value="${esc(g.jid)}" ${selected.has(g.jid) ? "checked" : ""}>
-                <span style="flex:1">${esc(g.name)}</span>${g.size ? `<span class="small muted">${g.size} membros</span>` : ""}</label>`).join("")}</div>`
+                <span style="flex:1">${esc(g.name)}</span>${groupTags(g)}${g.size ? `<span class="small muted">${g.size} membros</span>` : ""}</label>`).join("")}</div>
+              ${isOffer && !groups.some((g) => g.offers_enabled) ? `<p class="small muted" style="margin:6px 0 0">Dica: marque os grupos de achadinhos em <a href="#/grupos" data-close>Grupos do WhatsApp</a> para eles virem selecionados.</p>` : ""}`
             : `<div class="card card-pad small" style="background:var(--warn-50);border-color:#fde68a">Nenhum grupo ativo. <a href="#/grupos" data-close>Sincronize e ative os grupos</a> para publicar no WhatsApp.</div>`}
 
           <div class="dest-head" style="margin-top:18px"><span class="label">${icon("instagram")}Instagram</span></div>
@@ -1074,7 +1130,7 @@ async function openPublish({ jobId, post }) {
               <div id="ig-caption-box" class="hidden" style="margin-top:12px">
                 <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ig-same" ${draft.igCaption ? "" : "checked"}> Legenda do Instagram igual ao texto (sem a formatação do WhatsApp)</label>
                 <textarea id="igcap" rows="6" class="${draft.igCaption ? "" : "hidden"}" placeholder="Legenda para o feed e reels">${esc(draft.igCaption)}</textarea>
-                <p class="small muted" style="margin:6px 0 0">${igFooter ? "O rodapé do Instagram (hashtags) é adicionado automaticamente. " : ""}Stories não têm legenda.</p>
+                <p class="small muted" style="margin:6px 0 0">${igFooter ? (isOffer ? "O aviso de afiliado é adicionado automaticamente. " : "O rodapé do Instagram (hashtags) é adicionado automaticamente. ") : ""}Stories não têm legenda.${isOffer ? " No Instagram o link não fica clicável: use o link na bio ou os stories." : ""}</p>
               </div>`}
         </div>
         <div>
@@ -1308,10 +1364,483 @@ function renderHistory(view) {
 }
 
 // ------------------------------------------------------------------ grupos
+// ------------------------------------------------------------------ achadinhos (afiliados)
+const offerState = { tab: "ofertas", search: { keyword: "", sort: "relevance", page: 1, items: [], hasNext: false, done: false } };
+const OFFER_SORTS = [
+  ["relevance", "Relevância"],
+  ["sales", "Mais vendidos"],
+  ["commission", "Maior comissão"],
+  ["price_asc", "Menor preço"],
+  ["price_desc", "Maior preço"],
+];
+const TEMPLATE_FIELDS = [
+  ["titulo", "Nome do produto"],
+  ["preco", "Preço"],
+  ["preco_original", "Preço antes do desconto"],
+  ["desconto", "% de desconto"],
+  ["avaliacao", "Nota"],
+  ["vendidos", "Vendidos"],
+  ["loja", "Loja"],
+  ["link", "Link de afiliado"],
+];
+const moneyInput = (v) => (v == null || v === "" ? "" : Number(v).toFixed(2).replace(".", ","));
+
+async function renderOffers(view) {
+  view._reload = null;
+  const [status, s] = await Promise.all([api("/offers/status"), loadSettings(true)]);
+  const tab = (key, ico, label) => `<button data-oftab="${key}" class="${offerState.tab === key ? "active" : ""}">${smallIcon(ico)} ${label}</button>`;
+  view.innerHTML = `
+    <div class="toolbar">
+      <div class="tabs">${tab("ofertas", "bag", "Ofertas")}${tab("buscar", "search", "Buscar na Shopee")}${tab("config", "settings", "Configuração")}</div>
+    </div>
+    ${offerState.tab !== "config" && (!status.shopee || !status.groups)
+      ? `<div class="card card-pad setup-steps">
+          <strong>Para começar a divulgar:</strong>
+          <span class="${status.shopee ? "done" : ""}">${icon(status.shopee ? "checkCircle" : "zap")}${status.shopee ? "API da Shopee conectada" : `<button class="link-btn" data-goto="config">Conecte a API de afiliados da Shopee</button>`}</span>
+          <span class="${status.groups ? "done" : ""}">${icon(status.groups ? "checkCircle" : "groups")}${status.groups ? `${status.groups} grupo(s) de achadinhos` : `<a href="#/grupos">Marque os grupos que recebem achadinhos</a>`}</span>
+          ${status.shopee ? "" : `<span class="small muted">Sem a API você ainda pode cadastrar ofertas manualmente, com o link gerado no site de afiliados.</span>`}
+        </div>`
+      : ""}
+    <div id="of-box"></div>`;
+  $$("[data-oftab]", view).forEach((b) => (b.onclick = () => {
+    offerState.tab = b.dataset.oftab;
+    renderOffers(view);
+  }));
+  $$("[data-goto]", view).forEach((b) => (b.onclick = () => {
+    offerState.tab = b.dataset.goto;
+    renderOffers(view);
+  }));
+  const box = $("#of-box", view);
+  if (offerState.tab === "buscar") return renderOfferSearch(box, status);
+  if (offerState.tab === "config") return renderOfferConfig(box, s, status, () => renderOffers(view));
+  await renderLibrary(box, "offer");
+  view._reload = box._reload;
+}
+
+/** Cartão de produto da Shopee (busca e consulta por link). */
+function productCard(p, { action = true } = {}) {
+  const inLibrary = p.job_id && p.job_status !== "archived";
+  return `
+    <article class="card product">
+      <div class="product-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon("image")}
+        ${p.discount_rate ? `<span class="product-off">-${p.discount_rate}%</span>` : ""}</div>
+      <div class="product-body">
+        <h3 title="${esc(p.product_name)}">${esc(p.product_name)}</h3>
+        <div class="offer-line"><strong class="offer-price">${p.price != null ? fmtBrl(p.price) : "—"}</strong>${p.price_max && p.price_max > p.price ? `<span class="small muted">até ${fmtBrl(p.price_max)}</span>` : ""}</div>
+        <div class="small muted">${[p.rating ? `⭐ ${Number(p.rating).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}` : "", p.sales ? `${fmtInt(p.sales)} vendidos` : "", p.shop_name].filter(Boolean).map(esc).join(" · ")}</div>
+        <div class="commission">${p.commission_rate != null ? `Comissão <strong>${fmtPct(p.commission_rate)}</strong>${p.commission ? ` · ~${fmtBrl(p.commission)} por venda` : ""}` : "Comissão não informada"}</div>
+      </div>
+      ${action
+        ? `<div class="product-actions">
+            ${inLibrary
+              ? `<button class="btn secondary sm" data-open="${p.job_id}">${icon("check")}Na biblioteca</button>`
+              : `<button class="btn sm" data-add="${esc(p.item_id)}" data-shop="${esc(p.shop_id)}">${icon("plus")}Adicionar</button>`}
+            ${p.product_url ? `<a class="btn ghost sm" href="${esc(p.product_url)}" target="_blank" rel="noopener" title="Ver na Shopee">${icon("external")}</a>` : ""}
+          </div>`
+        : ""}
+    </article>`;
+}
+
+async function renderOfferSearch(box, status) {
+  const st = offerState.search;
+  if (!status.shopee) {
+    box.innerHTML = `<div class="card empty">${icon("search")}<h3>Busca indisponível</h3>
+      <p>Para buscar produtos e gerar links de afiliado automaticamente, conecte a API de afiliados da Shopee na aba Configuração.</p>
+      <button class="btn" id="go-config">${icon("settings")}Configurar a Shopee</button></div>`;
+    $("#go-config", box).onclick = () => {
+      offerState.tab = "config";
+      renderOffers($("#view"));
+    };
+    return;
+  }
+  box.innerHTML = `
+    <form class="toolbar" id="of-search">
+      <input type="search" id="of-q" placeholder="O que você quer divulgar? (ex.: fone bluetooth, air fryer, organizador)" value="${esc(st.keyword)}" style="flex:1;min-width:220px">
+      <label class="sort-label"><span>Ordenar por</span>
+        <select id="of-sort">${OFFER_SORTS.map(([v, l]) => `<option value="${v}" ${st.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <button class="btn" type="submit">${icon("search")}Buscar</button>
+    </form>
+    <div id="of-results"></div>`;
+  const results = $("#of-results", box);
+  const paint = () => {
+    if (!st.done) {
+      results.innerHTML = `<div class="card empty">${icon("bag")}<h3>Encontre produtos para divulgar</h3><p>A busca mostra preço, desconto e quanto você ganha de comissão em cada venda. Ordene por <strong>maior comissão</strong> ou <strong>mais vendidos</strong> para achar as melhores ofertas.</p></div>`;
+      return;
+    }
+    if (!st.items.length) {
+      results.innerHTML = `<div class="card empty">${icon("search")}<h3>Nenhum produto encontrado</h3><p>Tente outra palavra ou outra ordenação.</p></div>`;
+      return;
+    }
+    results.innerHTML = `<div class="products">${st.items.map((p) => productCard(p)).join("")}</div>
+      ${st.hasNext ? `<div style="text-align:center;margin-top:18px"><button class="btn secondary" id="of-more">Carregar mais</button></div>` : ""}`;
+    $$("[data-add]", results).forEach((b) => (b.onclick = () =>
+      withBusy(b, async () => {
+        const item = st.items.find((p) => p.item_id === b.dataset.add);
+        const { id } = await api("/offers", { method: "POST", body: { item_id: b.dataset.add, shop_id: b.dataset.shop, image_mode: state.settings?.offer_image?.value || "photo" } });
+        Object.assign(item, { job_id: id, job_status: "active" });
+        toast("Oferta adicionada à biblioteca.", "success");
+        paint();
+      }, "Adicionando…")));
+    $$("[data-open]", results).forEach((b) => (b.onclick = () => openJobEditor(Number(b.dataset.open))));
+    $("#of-more", results)?.addEventListener("click", (e) => withBusy(e.currentTarget, () => run(st.page + 1), "Carregando…"));
+  };
+  async function run(page) {
+    const params = new URLSearchParams({ keyword: st.keyword, sort: st.sort, page });
+    const r = await api(`/shopee/search?${params}`);
+    st.items = page === 1 ? r.items : [...st.items, ...r.items];
+    st.page = page;
+    st.hasNext = r.hasNextPage;
+    st.done = true;
+    paint();
+  }
+  $("#of-search", box).onsubmit = (e) => {
+    e.preventDefault();
+    st.keyword = $("#of-q", box).value.trim();
+    st.sort = $("#of-sort", box).value;
+    const btn = e.submitter || $("button[type=submit]", box);
+    withBusy(btn, () => run(1), "Buscando…");
+  };
+  paint();
+}
+
+/** Adicionar oferta: pelo link da Shopee (com a API) ou cadastro manual. */
+async function openOfferAdd() {
+  const [status, settings] = await Promise.all([api("/offers/status"), loadSettings()]);
+  const defMode = settings.offer_image?.value || "photo";
+  const modePicker = (name) => `
+    <div class="label" style="margin:14px 0 8px">Imagem da oferta</div>
+    <div class="when">
+      <label><input type="radio" name="${name}" value="photo" ${defMode !== "card" ? "checked" : ""}><div><strong>Foto do produto</strong><span>Como aparece na Shopee</span></div></label>
+      <label><input type="radio" name="${name}" value="card" ${defMode === "card" ? "checked" : ""}><div><strong>Arte com preço</strong><span>Foto, preço e desconto</span></div></label>
+    </div>`;
+  let mode = status.shopee ? "link" : "manual";
+  let found = null;
+  let photo = null;
+  const m = openModal(`
+    <div class="modal-head"><h2>Adicionar oferta</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-body">
+      <div class="tabs" style="margin-bottom:16px"><button data-mode="link">${smallIcon("link")} Link da Shopee</button><button data-mode="manual">${smallIcon("edit")} Cadastro manual</button></div>
+      <div id="add-link">
+        ${status.shopee
+          ? `<form class="row" id="lookup"><input type="url" id="of-url" placeholder="Cole o link do produto (shopee.com.br ou s.shopee.com.br)" style="flex:1;min-width:220px" required>
+              <button class="btn" type="submit">${icon("search")}Buscar</button></form>
+            <p class="small muted" style="margin:6px 0 0">No app da Shopee: abra o produto → Compartilhar → Copiar link.</p>
+            <div id="found" style="margin-top:14px"></div>`
+          : `<div class="card card-pad small">A busca pelo link precisa da API de afiliados da Shopee. <a href="#/achadinhos" data-close id="cfg-link">Configure a API</a> ou use o <strong>cadastro manual</strong> com o link gerado no site de afiliados.</div>`}
+      </div>
+      <div id="add-manual" class="hidden">
+        <div class="grid-2 offer-manual">
+          <div>
+            <div class="label" style="margin-bottom:6px">Foto do produto *</div>
+            <div class="dropzone" id="mdz" tabindex="0">${icon("image")}<strong style="color:var(--text)">Arraste a foto aqui</strong><span class="small">ou clique para escolher</span></div>
+            <input type="file" id="mfile" accept="image/*" hidden>
+          </div>
+          <div>
+            <div class="field"><label for="m-name">Nome do produto *</label><input id="m-name" type="text" placeholder="Ex.: Fone Bluetooth sem fio"></div>
+            <div class="grid-2">
+              <div class="field"><label for="m-price">Preço (R$) *</label><input id="m-price" type="text" inputmode="decimal" placeholder="49,90"></div>
+              <div class="field"><label for="m-orig">Preço antes</label><input id="m-orig" type="text" inputmode="decimal" placeholder="Opcional"></div>
+            </div>
+            <div class="field"><label for="m-link">Link de afiliado *</label><input id="m-link" type="url" placeholder="https://s.shopee.com.br/..."><span class="hint">Gere em affiliate.shopee.com.br → Link personalizado.</span></div>
+          </div>
+        </div>
+        ${modePicker("m-mode")}
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn secondary" data-close>Cancelar</button>
+      <button class="btn secondary" id="of-save" disabled>Salvar na biblioteca</button>
+      <button class="btn" id="of-save-pub" disabled>${icon("send")}Salvar e publicar</button>
+    </div>`);
+  const el = m.el;
+  const f = (s) => $(s, el);
+  $("#cfg-link", el)?.addEventListener("click", () => (offerState.tab = "config"));
+
+  function canSave() {
+    if (mode === "link") return Boolean(found);
+    return Boolean(photo && f("#m-name").value.trim() && f("#m-price").value.trim() && f("#m-link").value.trim());
+  }
+  function sync() {
+    $$("[data-mode]", el).forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    f("#add-link").classList.toggle("hidden", mode !== "link");
+    f("#add-manual").classList.toggle("hidden", mode !== "manual");
+    f("#of-save").disabled = f("#of-save-pub").disabled = !canSave();
+  }
+  $$("[data-mode]", el).forEach((b) => (b.onclick = () => {
+    mode = b.dataset.mode;
+    sync();
+  }));
+  el.addEventListener("input", sync);
+
+  f("#lookup")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    withBusy(e.submitter || $("button[type=submit]", f("#lookup")), async () => {
+      found = null;
+      sync();
+      const p = await api("/shopee/lookup", { method: "POST", body: { url: f("#of-url").value } });
+      if (p.job_id && p.job_status !== "archived") {
+        f("#found").innerHTML = `${productCard(p, { action: false })}<div class="card card-pad small" style="margin-top:10px">Este produto já está na biblioteca. <button class="link-btn" id="open-existing">Abrir a oferta</button> ou adicione de novo para ter outra versão.</div>${modePicker("l-mode")}`;
+        f("#open-existing").onclick = () => {
+          m.close();
+          openJobEditor(p.job_id);
+        };
+      } else {
+        f("#found").innerHTML = `${productCard(p, { action: false })}${modePicker("l-mode")}`;
+      }
+      found = p;
+      sync();
+    }, "Buscando…");
+  });
+
+  async function upload(file) {
+    if (!file || !file.type.startsWith("image/")) return toast("Escolha um arquivo de imagem.", "error");
+    const dz = f("#mdz");
+    dz.insertAdjacentHTML("beforeend", `<div class="busy"><span class="spin"></span>Enviando…</div>`);
+    try {
+      const form = new FormData();
+      form.append("image", file);
+      photo = (await api("/uploads", { method: "POST", form })).image;
+      dz.classList.add("has-image");
+      dz.innerHTML = `<img src="${imgUrl(photo)}" alt="">`;
+    } catch (err) {
+      toast(err.message, "error");
+      $(".busy", dz)?.remove();
+    }
+    sync();
+  }
+  const mdz = f("#mdz");
+  mdz.onclick = () => f("#mfile").click();
+  mdz.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && f("#mfile").click();
+  f("#mfile").onchange = (e) => upload(e.target.files[0]);
+  mdz.ondragover = (e) => e.preventDefault();
+  mdz.ondrop = (e) => {
+    e.preventDefault();
+    upload(e.dataTransfer.files[0]);
+  };
+
+  async function save(btn, publish) {
+    const pick = (name) => $(`input[name=${name}]:checked`, el)?.value || defMode;
+    const body =
+      mode === "link"
+        ? { item_id: found.item_id, shop_id: found.shop_id, image_mode: pick("l-mode") }
+        : {
+            manual: true,
+            product_name: f("#m-name").value,
+            price: f("#m-price").value,
+            original_price: f("#m-orig").value,
+            affiliate_url: f("#m-link").value,
+            image: photo,
+            image_mode: pick("m-mode"),
+          };
+    const res = await withBusy(btn, () => api("/offers", { method: "POST", body }), "Criando a oferta…");
+    if (!res) return;
+    m.close();
+    toast("Oferta adicionada à biblioteca.", "success");
+    reloadView();
+    if (publish) openPublish({ jobId: res.id });
+  }
+  f("#of-save").onclick = (e) => save(e.currentTarget, false);
+  f("#of-save-pub").onclick = (e) => save(e.currentTarget, true);
+  sync();
+  setTimeout(() => (f("#of-url") || f("#m-name"))?.focus(), 50);
+}
+
+function offerMetaLine(o) {
+  return [
+    o.commission_rate != null ? `Comissão ${fmtPct(o.commission_rate)}${o.commission ? ` (~${fmtBrl(o.commission)} por venda)` : ""}` : "",
+    o.sales ? `${fmtInt(o.sales)} vendidos` : "",
+    o.shop_name || "",
+    o.checked_at ? `atualizado ${fmtRelative(o.checked_at)}` : "",
+  ].filter(Boolean).map(esc).join(" · ");
+}
+
+/** Bloco "Dados da oferta" do editor. */
+function offerEditorBox(o) {
+  if (!o) return `<div class="card card-pad small muted" style="margin-bottom:14px">Dados da oferta indisponíveis.</div>`;
+  const shopee = o.platform === "shopee";
+  return `<div class="offer-box">
+    <div class="row" style="margin-bottom:10px">
+      <span class="label">${smallIcon("bag")} Dados da oferta</span>
+      <span class="badge ${shopee ? "shopee" : ""}">${shopee ? "Shopee" : "Manual"}</span>
+      <span class="spacer"></span>
+      ${o.product_url ? `<a class="btn ghost sm" href="${esc(o.product_url)}" target="_blank" rel="noopener">${icon("external")}Ver produto</a>` : ""}
+      ${shopee && o.item_id ? `<button type="button" class="btn secondary sm" id="of-refresh" title="Buscar preço, desconto e comissão atuais na Shopee">${icon("refresh")}Atualizar preço</button>` : ""}
+    </div>
+    <div class="field"><label for="of-name">Nome do produto</label><input id="of-name" type="text" value="${esc(o.product_name)}"></div>
+    <div class="grid-2">
+      <div class="field"><label for="of-price">Preço (R$)</label><input id="of-price" type="text" inputmode="decimal" value="${moneyInput(o.price)}"></div>
+      <div class="field"><label for="of-orig">Preço antes do desconto</label><input id="of-orig" type="text" inputmode="decimal" value="${moneyInput(o.original_price)}" placeholder="Sem desconto"></div>
+    </div>
+    <div class="field"><label for="of-link">Link de afiliado</label><input id="of-link" type="url" value="${esc(o.affiliate_url)}">
+      ${shopee ? `<span class="hint">Na hora do envio, cada grupo recebe um link com rastreio próprio (se ativado na configuração).</span>` : ""}</div>
+    <div class="small muted" id="of-meta">${offerMetaLine(o)}</div>
+    <button type="button" class="link-btn" id="of-template" style="margin-top:8px">${smallIcon("refresh")} Montar o texto de novo pelo modelo</button>
+  </div>`;
+}
+
+const offerFormData = (f) => ({
+  product_name: f("#of-name")?.value,
+  price: f("#of-price")?.value,
+  original_price: f("#of-orig")?.value,
+  affiliate_url: f("#of-link")?.value,
+});
+
+function bindOfferEditor({ f, id, offer, draft, setImage, syncImage, syncHints, syncPreview }) {
+  if (!offer) return;
+  const saveData = () => api(`/offers/${id}`, { method: "PUT", body: offerFormData(f) });
+  const fill = (o) => {
+    f("#of-name").value = o.product_name || "";
+    f("#of-price").value = moneyInput(o.price);
+    f("#of-orig").value = moneyInput(o.original_price);
+    f("#of-meta").innerHTML = offerMetaLine(o);
+  };
+  f("#of-refresh")?.addEventListener("click", (e) =>
+    withBusy(e.currentTarget, async () => {
+      const r = await api(`/offers/${id}/refresh`, { method: "POST" });
+      fill(r.offer);
+      if (r.priceChanged) toast(`O preço mudou de ${fmtBrl(r.before.price)} para ${fmtBrl(r.offer.price)}. Monte o texto de novo pelo modelo.`, "error");
+      else toast("Dados atualizados: o preço continua o mesmo.", "success");
+    }, "Atualizando…"));
+  f("#of-template").onclick = async (e) => {
+    const current = f("#text").value.trim();
+    if (current && !(await confirmDialog({ title: "Montar o texto de novo?", message: "O texto atual será substituído pelo texto do modelo, com os dados da oferta.", confirm: "Substituir texto" }))) return;
+    await withBusy(e.currentTarget, async () => {
+      await saveData();
+      f("#text").value = (await api(`/offers/${id}/text`, { method: "POST" })).text;
+      syncHints();
+      syncPreview();
+    });
+  };
+  const swap = (mode) => async (e) => {
+    syncImage(mode === "card" ? "Montando a arte…" : "Buscando a foto…");
+    const res = await withBusy(e.currentTarget, async () => {
+      await saveData();
+      return api(`/offers/${id}/image`, { method: "POST", body: { mode } });
+    });
+    if (res?.image) setImage(res.image);
+    syncImage();
+  };
+  f("#of-photo").onclick = swap("photo");
+  f("#of-card").onclick = swap("card");
+  void draft;
+}
+
+async function renderOfferConfig(box, s, status, reload) {
+  const v = (k) => s[k]?.value ?? "";
+  const env = (k) => (s[k]?.fromEnv ? "disabled title=\"Definido por variável de ambiente\"" : "");
+  box.innerHTML = `
+    <div class="grid-2 offer-config">
+      <section class="card card-pad">
+        <h2 style="margin-top:0">${smallIcon("bag")} API de afiliados da Shopee</h2>
+        <p class="small muted" style="margin-top:0">Com a API, o painel busca produtos, preços e comissões e gera os links de afiliado sozinho.
+          Solicite o acesso em <strong>affiliate.shopee.com.br → Open API</strong>; depois de aprovado, copie o App ID e a Senha.</p>
+        <div class="field"><label for="sh-app">App ID</label><input id="sh-app" type="text" autocomplete="off" value="${esc(v("shopee_app_id"))}" ${env("shopee_app_id")}></div>
+        <div class="field"><label for="sh-secret">Senha (Secret)</label><input id="sh-secret" type="password" autocomplete="new-password" value="${esc(v("shopee_secret"))}" placeholder="${s.shopee_secret?.isSet ? "" : "Cole a senha da API"}" ${env("shopee_secret")}>
+          <span class="hint">Fica guardada só no servidor e aparece mascarada.</span></div>
+        <div class="row">
+          <button class="btn" id="sh-save">${icon("check")}Salvar</button>
+          <button class="btn secondary" id="sh-test" ${status.shopee ? "" : "disabled"}>${icon("zap")}Testar conexão</button>
+          <span class="small" id="sh-result"></span>
+        </div>
+        <hr>
+        <h3 style="margin:0 0 6px">Rastreio das vendas</h3>
+        <div class="field"><label for="sh-sub">Sub ID</label><input id="sh-sub" type="text" maxlength="40" value="${esc(v("shopee_sub_id"))}">
+          <span class="hint">Identifica as vendas que vieram do painel nos relatórios da Shopee (só letras e números).</span></div>
+        <label class="check"><input type="checkbox" id="sh-track" ${v("shopee_track_groups") === "1" ? "checked" : ""}> Gerar um link por grupo (o relatório da Shopee mostra qual grupo vendeu)</label>
+      </section>
+      <section class="card card-pad">
+        <h2 style="margin-top:0">${smallIcon("edit")} Texto das ofertas</h2>
+        <div class="field"><label for="of-tpl">Modelo do texto</label>
+          <textarea id="of-tpl" rows="8">${esc(v("offer_template"))}</textarea>
+          <div class="chips tpl-chips">${TEMPLATE_FIELDS.map(([k, l]) => `<button type="button" class="chip-btn" data-field="${k}" title="${esc(l)}">{${k}}</button>`).join("")}</div>
+          <span class="hint">Clique num campo para inserir. Linhas com um campo vazio (ex.: produto sem desconto) somem do texto.</span></div>
+        <div class="label" style="margin-bottom:6px">Exemplo</div>
+        <div class="wa"><div class="wa-bubble" id="tpl-prev"></div></div>
+        <div class="field" style="margin-top:14px"><label for="of-footer">Aviso no fim das ofertas</label>
+          <textarea id="of-footer" rows="3">${esc(v("offer_footer"))}</textarea></div>
+        <label class="check" style="margin-bottom:14px"><input type="checkbox" id="of-footer-on" ${v("offer_append_footer") === "1" ? "checked" : ""}> Adicionar o aviso em todas as ofertas (no lugar do rodapé dos grupos de vagas)</label>
+        <div class="grid-2">
+          <div class="field"><label for="of-img">Imagem padrão</label>
+            <select id="of-img"><option value="photo" ${v("offer_image") !== "card" ? "selected" : ""}>Foto do produto</option><option value="card" ${v("offer_image") === "card" ? "selected" : ""}>Arte com preço</option></select></div>
+          <div class="field"><label for="of-brand">Nome na arte</label><input id="of-brand" type="text" value="${esc(v("offer_brand_name"))}" placeholder="${esc(v("brand_name"))}"></div>
+        </div>
+        <button class="btn" id="of-cfg-save">${icon("check")}Salvar texto e imagem</button>
+      </section>
+    </div>
+    <section class="card card-pad" style="margin-top:20px">
+      <div class="row"><div style="flex:1;min-width:240px"><strong>Grupos de achadinhos:</strong> ${status.groups ? `${status.groups} grupo(s) recebem ofertas.` : "nenhum grupo marcado ainda."}
+        <div class="small muted">Em Grupos do WhatsApp, cada grupo pode receber vagas, achadinhos ou os dois. Na publicação você também pode escolher qualquer grupo ativo.</div></div>
+        <a class="btn secondary" href="#/grupos">${icon("groups")}Gerenciar grupos</a></div>
+    </section>`;
+
+  const f = (sel) => $(sel, box);
+  let t;
+  const preview = () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      try {
+        const { text } = await api("/offers/template-preview", { method: "POST", body: { template: f("#of-tpl").value } });
+        const footer = f("#of-footer-on").checked ? f("#of-footer").value.trim() : "";
+        f("#tpl-prev").innerHTML = `<div class="wa-text">${waFormat(footer ? `${text}\n\n${footer}` : text)}</div><div class="wa-time">agora</div>`;
+      } catch {
+        /* ignorado */
+      }
+    }, 250);
+  };
+  ["#of-tpl", "#of-footer"].forEach((sel) => f(sel).addEventListener("input", preview));
+  f("#of-footer-on").addEventListener("change", preview);
+  $$("[data-field]", box).forEach((b) => (b.onclick = () => {
+    const ta = f("#of-tpl");
+    const token = `{${b.dataset.field}}`;
+    const start = ta.selectionStart ?? ta.value.length;
+    ta.value = ta.value.slice(0, start) + token + ta.value.slice(ta.selectionEnd ?? start);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = start + token.length;
+    preview();
+  }));
+  preview();
+
+  const put = (body) => api("/settings", { method: "PUT", body }).then((r) => (state.settings = r));
+  f("#sh-save").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      await put({
+        shopee_app_id: f("#sh-app").value,
+        shopee_secret: f("#sh-secret").value,
+        shopee_sub_id: f("#sh-sub").value,
+        shopee_track_groups: f("#sh-track").checked ? "1" : "0",
+      });
+      toast("Configuração da Shopee salva.", "success");
+      reload();
+    });
+  f("#sh-test").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const out = f("#sh-result");
+      try {
+        const r = await api(`/shopee/search?${new URLSearchParams({ keyword: "fone", sort: "sales" })}`);
+        out.style.color = "var(--ok)";
+        out.textContent = `Conectado: ${r.items.length} produto(s) na busca de teste.`;
+      } catch (err) {
+        out.style.color = "var(--danger)";
+        out.textContent = err.message;
+      }
+    }, "Testando…");
+  f("#of-cfg-save").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      await put({
+        offer_template: f("#of-tpl").value,
+        offer_footer: f("#of-footer").value,
+        offer_append_footer: f("#of-footer-on").checked ? "1" : "0",
+        offer_image: f("#of-img").value,
+        offer_brand_name: f("#of-brand").value,
+      });
+      toast("Texto e imagem das ofertas salvos.", "success");
+    });
+}
+
 async function renderGroups(view) {
   view.innerHTML = `
     <div class="toolbar">
-      <p class="muted" style="margin:0;flex:1;min-width:240px">Sincronize os grupos em que o número da Evolution API participa e ative aqueles onde as vagas podem ser publicadas.</p>
+      <p class="muted" style="margin:0;flex:1;min-width:240px">Sincronize os grupos em que o número da Evolution API participa e escolha o que cada um recebe: <strong>vagas e posts</strong>, <strong>achadinhos</strong> ou os dois.</p>
       <button class="btn" id="sync">${icon("refresh")}Sincronizar grupos</button>
     </div>
     <div class="card" id="glist"><div class="card-pad muted">Carregando…</div></div>`;
@@ -1326,12 +1855,16 @@ async function renderGroups(view) {
         <div class="avatar">${esc((g.name || "?").trim().charAt(0).toUpperCase())}</div>
         <div class="grow"><div class="title">${esc(g.name)}</div><div class="small muted">${g.size ? `${g.size} membros · ` : ""}${esc(g.jid)}</div></div>
         <button class="btn ghost sm" data-test="${esc(g.jid)}" title="Enviar mensagem de teste">Testar</button>
-        <label class="switch" title="Disponível para publicação"><input type="checkbox" data-jid="${esc(g.jid)}" ${g.enabled ? "checked" : ""}><span></span></label>
+        <div class="group-flags">
+          <label class="flag" title="Recebe vagas e outros posts"><span>Vagas</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="enabled" ${g.enabled ? "checked" : ""}><span></span></span></label>
+          <label class="flag" title="Recebe achadinhos (ofertas de afiliados)"><span>Achadinhos</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="offers_enabled" ${g.offers_enabled ? "checked" : ""}><span></span></span></label>
+        </div>
       </div>`).join("")}</div>`;
     $$("[data-jid]", box).forEach((c) => (c.onchange = async () => {
+      const offers = c.dataset.flag === "offers_enabled";
       try {
-        await api(`/groups/${encodeURIComponent(c.dataset.jid)}`, { method: "PUT", body: { enabled: c.checked } });
-        toast(c.checked ? "Grupo ativado para publicações." : "Grupo desativado.", "success");
+        await api(`/groups/${encodeURIComponent(c.dataset.jid)}`, { method: "PUT", body: { [c.dataset.flag]: c.checked } });
+        toast(c.checked ? (offers ? "Grupo vai receber achadinhos." : "Grupo ativado para vagas e posts.") : offers ? "Grupo não recebe mais achadinhos." : "Grupo desativado para vagas e posts.", "success");
       } catch (err) {
         c.checked = !c.checked;
         toast(err.message, "error");
