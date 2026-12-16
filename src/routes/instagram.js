@@ -5,11 +5,13 @@ import { detectBusinessAccounts, fetchProfileMedia } from "../services/instagram
 import { syncAll, syncSource, importerStatus } from "../importer.js";
 import { syncAccounts, listAccounts, publishingQuota, publicBaseUrl, previewMedia } from "../services/igpublish.js";
 import { parseFormats, validTime, nextSlot } from "../automation.js";
+import { listTags, tagsBySource, setSourceTags, bulkSourceTags, removeUnusedTags } from "../tags.js";
 
 const router = Router();
 const USERNAME = /^[A-Za-z0-9._]{1,30}$/;
 
 function listSources() {
+  const tags = tagsBySource();
   return db
     .prepare(
       `SELECT s.*,
@@ -17,7 +19,8 @@ function listSources() {
          (SELECT COUNT(*) FROM ig_media m WHERE m.source_id = s.id AND m.status = 'duplicate') AS duplicates
        FROM ig_sources s ORDER BY s.username COLLATE NOCASE`
     )
-    .all();
+    .all()
+    .map((s) => ({ ...s, tags: tags[s.id] || [] }));
 }
 
 router.get("/instagram", (req, res) => {
@@ -26,6 +29,7 @@ router.get("/instagram", (req, res) => {
     hasToken: Boolean(getSetting("meta_access_token")),
     status: importerStatus(),
     sources: listSources(),
+    tags: listTags(),
     publicUrl: publicBaseUrl(),
     accounts: listAccounts(),
   });
@@ -134,6 +138,7 @@ router.post("/instagram/sources", async (req, res) => {
     name = profile.name;
   }
   const info = db.prepare("INSERT INTO ig_sources (username, name) VALUES (?, ?)").run(username, name);
+  if (req.body?.tags) setSourceTags(Number(info.lastInsertRowid), req.body.tags);
   res.status(201).json(db.prepare("SELECT * FROM ig_sources WHERE id = ?").get(info.lastInsertRowid));
 });
 
@@ -143,10 +148,37 @@ router.put("/instagram/sources/:id", (req, res) => {
   res.json({ ok: true });
 });
 
+// --- Tags dos perfis -------------------------------------------------------------
+router.get("/tags", (req, res) => res.json(listTags()));
+
+// Substitui as tags de um perfil
+router.put("/instagram/sources/:id/tags", (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.prepare("SELECT 1 FROM ig_sources WHERE id = ?").get(id)) return res.status(404).json({ error: "Perfil não encontrado." });
+  setSourceTags(id, req.body?.tags ?? []);
+  res.json({ tags: tagsBySource()[id] || [], all: listTags() });
+});
+
+// Adiciona/remove tags de vários perfis de uma vez
+router.post("/instagram/sources/tags", (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.source_ids) ? req.body.source_ids : []).map(Number))].filter(
+    (id) => Number.isInteger(id) && id > 0
+  );
+  if (!ids.length) return res.status(400).json({ error: "Selecione ao menos um perfil." });
+  const add = req.body?.add ?? [];
+  const remove = req.body?.remove ?? [];
+  if (!String(add).trim() && !String(remove).trim()) return res.status(400).json({ error: "Informe a tag." });
+  const found = db.prepare(`SELECT COUNT(*) AS n FROM ig_sources WHERE id IN (${ids.map(() => "?").join(",")})`).get(...ids).n;
+  if (found !== ids.length) return res.status(404).json({ error: "Algum perfil selecionado não existe mais." });
+  bulkSourceTags(ids, add, remove);
+  res.json({ ok: true, updated: ids.length, tags: listTags() });
+});
+
 router.delete("/instagram/sources/:id", (req, res) => {
   // As mídias já vistas continuam registradas: se o perfil voltar, nada é importado em dobro.
   const info = db.prepare("DELETE FROM ig_sources WHERE id = ?").run(req.params.id);
   if (!info.changes) return res.status(404).json({ error: "Perfil não encontrado." });
+  removeUnusedTags();
   res.json({ ok: true });
 });
 

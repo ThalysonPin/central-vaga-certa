@@ -148,6 +148,70 @@ function confirmDialog({ title, message, confirm = "Confirmar", danger = false }
   });
 }
 
+// ------------------------------------------------------------------ tags
+const tagChip = (t, extra = "") => `<span class="tag-chip" ${extra}>${icon("tag")}${esc(t.name ?? t)}</span>`;
+
+/**
+ * Escolher tags: chips do que já está escolhido, campo para digitar (Enter ou vírgula) e as tags
+ * existentes como sugestão. Resolve com a lista de nomes, ou null se cancelar.
+ */
+function tagDialog({ title, intro = "", initial = [], suggestions = [], confirm = "Salvar", allowEmpty = true }) {
+  return new Promise((resolve) => {
+    let chosen = [...initial];
+    const m = openModal(
+      `<div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+       <div class="modal-body">
+         ${intro ? `<p class="muted small" style="margin:0 0 12px">${intro}</p>` : ""}
+         <div class="tag-input" id="tg-box"><span id="tg-chosen"></span>
+           <input id="tg-in" type="text" maxlength="30" placeholder="Digite uma tag e tecle Enter" autocomplete="off"></div>
+         <div class="hint" style="margin-top:6px">Ex.: CG, Campo Grande, Indústria. Use vírgula para separar várias.</div>
+         <div id="tg-sugg" class="tag-sugg"></div>
+       </div>
+       <div class="modal-foot"><button class="btn secondary" data-close>Cancelar</button><button class="btn" id="tg-ok">${icon("check")}${esc(confirm)}</button></div>`,
+      { narrow: true, onClose: () => resolve(null) }
+    );
+    const input = $("#tg-in", m.el);
+    const has = (name) => chosen.some((c) => c.toLowerCase() === name.toLowerCase());
+    const add = (raw) => {
+      for (const part of String(raw).split(",")) {
+        const name = part.replace(/^#+/, "").replace(/\s+/g, " ").trim().slice(0, 30);
+        if (name && !has(name)) chosen.push(name);
+      }
+      draw();
+    };
+    function draw() {
+      $("#tg-chosen", m.el).innerHTML = chosen
+        .map((n, i) => `<span class="tag-chip on">${icon("tag")}${esc(n)}<button type="button" data-rm="${i}" aria-label="Tirar ${esc(n)}">×</button></span>`)
+        .join("");
+      $$("[data-rm]", m.el).forEach((b) => (b.onclick = () => { chosen.splice(Number(b.dataset.rm), 1); draw(); }));
+      const left = suggestions.filter((n) => !has(n));
+      $("#tg-sugg", m.el).innerHTML = left.length
+        ? `<span class="small muted">Tags existentes:</span> ${left.map((n) => `<button type="button" class="tag-chip pick" data-pick="${esc(n)}">${icon("plus")}${esc(n)}</button>`).join("")}`
+        : "";
+      $$("[data-pick]", m.el).forEach((b) => (b.onclick = () => add(b.dataset.pick)));
+    }
+    input.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === ",") {
+        e.preventDefault();
+        add(input.value);
+        input.value = "";
+      } else if (e.key === "Backspace" && !input.value && chosen.length) {
+        chosen.pop();
+        draw();
+      }
+    };
+    $("#tg-box", m.el).onclick = () => input.focus();
+    $("#tg-ok", m.el).onclick = () => {
+      if (input.value.trim()) add(input.value);
+      if (!allowEmpty && !chosen.length) return toast("Informe ao menos uma tag.", "error");
+      resolve(chosen);
+      m.close(true);
+    };
+    draw();
+    setTimeout(() => input.focus(), 30);
+  });
+}
+
 /**
  * Executa uma ação que pode exigir cancelar agendamentos (ex.: tirar a vaga de "Aprovada").
  * Se a API pedir confirmação, pergunta e repete com cancel_schedules: true.
@@ -485,7 +549,7 @@ async function renderDashboard(view) {
 // ------------------------------------------------------------------ biblioteca
 const savedSort = (() => { try { return localStorage.getItem("cvc_sort") || "updated"; } catch { return "updated"; } })();
 // Estado separado para a biblioteca de vagas e para a de outros posts
-const libraryStates = { job: { tab: null, q: "", sort: savedSort }, post: { tab: null, q: "", sort: savedSort }, offer: { tab: null, q: "", sort: savedSort } };
+const libraryStates = { job: { tab: null, q: "", sort: savedSort, tag: "" }, post: { tab: null, q: "", sort: savedSort }, offer: { tab: null, q: "", sort: savedSort } };
 const libraryState = libraryStates.job;
 const SORT_OPTIONS = [
   ["updated", "Última atualização"],
@@ -518,6 +582,7 @@ async function renderLibrary(view, kind = "job") {
       </label>
     </div>
     ${isPost && !isOffer ? `<p class="muted small" style="margin:-6px 0 16px">Avisos, dicas, divulgações e tudo o que não é vaga. Publique nos grupos do WhatsApp e no Instagram, na hora ou agendado.</p>` : ""}
+    ${kind === "job" ? `<div class="tag-filter lib" id="lib-tags" hidden></div>` : ""}
     <div id="jobs"><div class="muted">Carregando…</div></div>`;
   $("#sort", view).onchange = (e) => {
     libraryState.sort = e.target.value;
@@ -539,11 +604,49 @@ async function renderLibrary(view, kind = "job") {
     }, 250);
   };
 
+  // Filtro por tag do perfil de origem (só vagas). As contagens seguem a aba atual.
+  async function loadTagFilter() {
+    const bar = $("#lib-tags", view);
+    if (!bar) return;
+    const { tags, untagged } = await api(`/jobs/tag-counts?${new URLSearchParams({ status: libraryState.tab, kind })}`);
+    if (!tags.length) {
+      libraryState.tag = "";
+      bar.hidden = true;
+      return;
+    }
+    if (libraryState.tag && libraryState.tag !== "none" && !tags.some((t) => String(t.id) === libraryState.tag)) libraryState.tag = "";
+    const chip = (value, label, n) =>
+      `<button type="button" class="tag-chip pick ${libraryState.tag === value ? "on" : ""}" data-ltag="${value}">${label}${n != null ? ` <b>${n}</b>` : ""}</button>`;
+    bar.innerHTML = `<span class="small muted">${icon("tag").replace("<svg", '<svg width="13" height="13" style="vertical-align:-2px"')} Tags:</span>
+      ${chip("", "Todas", null)}
+      ${tags.map((t) => chip(String(t.id), esc(t.name), t.n)).join("")}
+      ${chip("none", "Sem tag", untagged)}
+      <a class="link-btn small" href="#/instagram" style="margin-left:4px">Gerenciar tags dos perfis</a>`;
+    bar.hidden = false;
+    $$("[data-ltag]", bar).forEach((b) => (b.onclick = () => {
+      libraryState.tag = b.dataset.ltag;
+      $$("[data-ltag]", bar).forEach((x) => x.classList.toggle("on", x === b));
+      loadJobs();
+    }));
+  }
+
   async function loadJobs() {
     const params = new URLSearchParams({ status: libraryState.tab, q: libraryState.q, sort: libraryState.sort, kind });
+    if (kind === "job" && libraryState.tag) params.set("tag", libraryState.tag);
     const jobs = await api(`/jobs?${params}`);
     const box = $("#jobs", view);
     if (!box) return;
+    if (!jobs.length && libraryState.tag) {
+      box.innerHTML = `<div class="card empty">${icon("tag")}<h3>Nenhuma vaga com esta tag</h3>
+        <p>Nesta aba não há vagas dos perfis com a tag escolhida${libraryState.q ? " que combinem com a busca" : ""}.</p>
+        <button class="btn secondary" id="clear-tag">Ver todas as vagas</button></div>`;
+      $("#clear-tag", box).onclick = () => {
+        libraryState.tag = "";
+        $$("[data-ltag]", view).forEach((x) => x.classList.toggle("on", x.dataset.ltag === ""));
+        loadJobs();
+      };
+      return;
+    }
     if (!jobs.length && libraryState.tab === "review") {
       box.innerHTML = `<div class="card empty">${icon("checkCircle")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : "Nada para revisar"}</h3>
         <p>As vagas importadas do feed do Instagram aparecem aqui para você revisar antes de publicar.</p>
@@ -623,8 +726,8 @@ async function renderLibrary(view, kind = "job") {
     }
   }
 
-  view._reload = loadJobs;
-  await loadJobs().catch((err) => toast(err.message, "error"));
+  view._reload = () => Promise.all([loadTagFilter(), loadJobs()]);
+  await Promise.all([loadTagFilter(), loadJobs()]).catch((err) => toast(err.message, "error"));
 }
 
 function jobCard(j) {
@@ -650,6 +753,7 @@ function jobCard(j) {
       </div>
       <div class="job-body">
         ${source}
+        ${j.source_tags?.length ? `<div class="src-tags">${j.source_tags.map((t) => tagChip(t)).join("")}</div>` : ""}
         <h3>${esc(j.title)}</h3>
         ${isOffer ? offerSummary(j.offer) : isPost ? "" : `<div class="job-meta">${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa/local não informados")}</div>`}
         <div class="job-badges">${badges.join("")}</div>
@@ -2156,6 +2260,8 @@ function openAutomation(account, onDone) {
     });
 }
 
+let igTagFilter = ""; // filtro de tag da lista de perfis (persiste entre recarregamentos da tela)
+
 async function renderIgImport(view, data, s, reload) {
   const field = (key, label, { type = "text", placeholder = "", hint = "" } = {}) => {
     const item = s[key];
@@ -2176,15 +2282,34 @@ async function renderIgImport(view, data, s, reload) {
           <p class="muted small" style="margin:0 0 14px">Publicações novas do feed destes perfis entram na biblioteca em <strong>Para revisar</strong>, a cada ${data.status.intervalMinutes} minutos. O mesmo post nunca entra duas vezes; legendas idênticas são ignoradas e artes muito parecidas entram com aviso de possível duplicata.</p>
           <form id="add-source" class="row">
             <input type="text" name="username" placeholder="@perfil ou link do Instagram" style="flex:1;min-width:180px" required>
+            <input type="text" name="tags" placeholder="Tags (opcional, ex.: CG)" list="tag-names" style="width:190px" autocomplete="off">
+            <datalist id="tag-names">${data.tags.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist>
             <button class="btn" type="submit">${icon("plus")}Adicionar</button>
           </form>
+          ${data.sources.length ? `
+          <div class="tag-filter" id="src-filter">
+            <span class="small muted">Mostrar:</span>
+            <button type="button" class="tag-chip pick ${igTagFilter === "" ? "on" : ""}" data-sfilter="">Todos <b>${data.sources.length}</b></button>
+            ${data.tags.map((t) => `<button type="button" class="tag-chip pick ${igTagFilter === String(t.id) ? "on" : ""}" data-sfilter="${t.id}">${icon("tag")}${esc(t.name)} <b>${t.sources}</b></button>`).join("")}
+            ${data.tags.length ? `<button type="button" class="tag-chip pick ${igTagFilter === "none" ? "on" : ""}" data-sfilter="none">Sem tag <b>${data.sources.filter((x) => !x.tags.length).length}</b></button>` : ""}
+          </div>
+          <div class="bulk-bar" id="bulk-bar" hidden>
+            <label class="check"><input type="checkbox" id="sel-all"> <span id="sel-count">0 selecionado(s)</span></label>
+            <div class="row" style="gap:6px;margin-left:auto">
+              <button type="button" class="btn sm" id="bulk-add">${icon("tag")}Adicionar tag</button>
+              <button type="button" class="btn secondary sm" id="bulk-remove" ${data.tags.length ? "" : "disabled"}>Remover tag</button>
+              <button type="button" class="btn ghost sm" id="bulk-clear">Limpar seleção</button>
+            </div>
+          </div>` : ""}
         </div>
         <div class="list" id="sources">${data.sources.length ? data.sources.map((src) => `
-          <div class="list-item" style="align-items:flex-start">
+          <div class="list-item" style="align-items:flex-start" data-src-row="${src.id}" data-src-tags="${src.tags.map((t) => t.id).join(",")}">
+            <input type="checkbox" class="src-sel" data-select="${src.id}" aria-label="Selecionar @${esc(src.username)}" title="Selecionar para aplicar tags em vários perfis">
             <div class="avatar ig">${icon("instagram")}</div>
             <div class="grow">
               <div class="title"><a href="https://instagram.com/${esc(src.username)}" target="_blank" rel="noopener">@${esc(src.username)}</a>${src.name ? ` <span class="muted small" style="font-weight:500">${esc(src.name)}</span>` : ""}</div>
               <div class="small muted">${src.last_sync_at ? `Sincronizado ${esc(fmtRelative(src.last_sync_at))}` : "Ainda não sincronizado"} · ${src.imported} importada(s)${src.duplicates ? ` · ${src.duplicates} duplicada(s) ignorada(s)` : ""}</div>
+              <div class="src-tags">${src.tags.map((t) => tagChip(t)).join("")}<button type="button" class="link-btn small" data-tags="${src.id}">${src.tags.length ? "Editar tags" : `${icon("plus").replace("<svg", '<svg width="12" height="12"')}Adicionar tag`}</button></div>
               ${src.last_error ? `<div class="target-error">${esc(src.last_error)}</div>` : ""}
             </div>
             <button class="btn ghost sm" data-sync="${src.id}" title="Sincronizar agora" ${data.configured ? "" : "disabled"}>${icon("refresh")}</button>
@@ -2231,9 +2356,11 @@ async function renderIgImport(view, data, s, reload) {
 
   $("#add-source", view).onsubmit = (e) => {
     e.preventDefault();
-    const username = new FormData(e.target).get("username");
+    const form = new FormData(e.target);
+    const username = form.get("username");
+    const tags = String(form.get("tags") || "");
     withBusy(e.submitter, async () => {
-      const src = await api("/instagram/sources", { method: "POST", body: { username } });
+      const src = await api("/instagram/sources", { method: "POST", body: { username, tags } });
       toast(`@${src.username} adicionado.`, "success");
       if (data.configured) {
         toast("Buscando as publicações recentes…");
@@ -2270,6 +2397,84 @@ async function renderIgImport(view, data, s, reload) {
       reload();
     });
   }));
+
+  // --- Tags: filtro, edição por perfil e em lote ---
+  const tagNames = data.tags.map((t) => t.name);
+  const rows = () => $$("[data-src-row]", view);
+  const visibleRows = () => rows().filter((r) => !r.hidden);
+  function applySourceFilter() {
+    for (const r of rows()) {
+      const ids = r.dataset.srcTags ? r.dataset.srcTags.split(",") : [];
+      r.hidden = igTagFilter === "" ? false : igTagFilter === "none" ? ids.length > 0 : !ids.includes(igTagFilter);
+      if (r.hidden) $(".src-sel", r).checked = false;
+    }
+    updateBulk();
+  }
+  const selectedIds = () => $$(".src-sel:checked", view).map((c) => Number(c.dataset.select));
+  function updateBulk() {
+    const bar = $("#bulk-bar", view);
+    if (!bar) return;
+    const n = selectedIds().length;
+    const visible = visibleRows().length;
+    bar.hidden = n === 0;
+    $("#sel-count", view).textContent = `${n} selecionado(s)`;
+    const all = $("#sel-all", view);
+    all.checked = n > 0 && n === visible;
+    all.indeterminate = n > 0 && n < visible;
+    for (const r of rows()) r.classList.toggle("selected", $(".src-sel", r).checked);
+  }
+  if (!data.tags.some((t) => String(t.id) === igTagFilter) && igTagFilter !== "none") igTagFilter = "";
+  $$("[data-sfilter]", view).forEach((b) => (b.onclick = () => {
+    igTagFilter = b.dataset.sfilter;
+    $$("[data-sfilter]", view).forEach((x) => x.classList.toggle("on", x === b));
+    applySourceFilter();
+  }));
+  $$(".src-sel", view).forEach((c) => (c.onchange = updateBulk));
+  $("#sel-all", view)?.addEventListener("change", (e) => {
+    for (const r of visibleRows()) $(".src-sel", r).checked = e.target.checked;
+    updateBulk();
+  });
+  $("#bulk-clear", view)?.addEventListener("click", () => {
+    $$(".src-sel", view).forEach((c) => (c.checked = false));
+    updateBulk();
+  });
+  async function bulk(mode) {
+    const ids = selectedIds();
+    if (!ids.length) return;
+    const names = await tagDialog({
+      title: mode === "add" ? `Adicionar tag a ${ids.length} perfil(is)` : `Remover tag de ${ids.length} perfil(is)`,
+      intro: mode === "add"
+        ? "As vagas desses perfis, inclusive as que já foram importadas, passam a aparecer no filtro desta tag na biblioteca."
+        : "Escolha as tags que vão sair dos perfis selecionados. As outras tags continuam.",
+      suggestions: tagNames,
+      confirm: mode === "add" ? "Adicionar" : "Remover",
+      allowEmpty: false,
+    });
+    if (!names) return;
+    await api("/instagram/sources/tags", { method: "POST", body: { source_ids: ids, [mode]: names } });
+    toast(mode === "add" ? `Tag aplicada em ${ids.length} perfil(is).` : `Tag removida de ${ids.length} perfil(is).`, "success");
+    reload();
+  }
+  $("#bulk-add", view)?.addEventListener("click", () => bulk("add").catch((err) => toast(err.message, "error")));
+  $("#bulk-remove", view)?.addEventListener("click", () => bulk("remove").catch((err) => toast(err.message, "error")));
+  $$("[data-tags]", view).forEach((b) => (b.onclick = async () => {
+    const src = data.sources.find((x) => x.id === Number(b.dataset.tags));
+    const names = await tagDialog({
+      title: `Tags de @${src.username}`,
+      intro: "Use tags para agrupar perfis (ex.: por cidade). Na biblioteca de vagas, você filtra as vagas pela tag do perfil de origem.",
+      initial: src.tags.map((t) => t.name),
+      suggestions: tagNames,
+    });
+    if (!names) return;
+    try {
+      await api(`/instagram/sources/${src.id}/tags`, { method: "PUT", body: { tags: names } });
+      toast("Tags salvas.", "success");
+      reload();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }));
+  applySourceFilter();
 
   $("#sync-all", view).onclick = (e) =>
     withBusy(e.currentTarget, async () => {

@@ -153,6 +153,15 @@ db.prepare("UPDATE jobs SET duplicate_of = ? WHERE id = ?").run(ids.ig1, ids.ig3
 // Perfis acompanhados e atividade da importação
 const src1 = db.prepare("INSERT INTO ig_sources (username, name, initial_sync_done, last_sync_at) VALUES (?, ?, 1, ?)").run("vagas_exemplo", "Vagas Exemplo", iso(-0.2)).lastInsertRowid;
 const src2 = db.prepare("INSERT INTO ig_sources (username, name, initial_sync_done, last_sync_at) VALUES (?, ?, 1, ?)").run("empregos_centro", "Empregos Centro", iso(-0.2)).lastInsertRowid;
+const src3 = db.prepare("INSERT INTO ig_sources (username, name, initial_sync_done, last_sync_at) VALUES (?, ?, 1, ?)").run("vagas_regiao_sul", "Vagas Região Sul", iso(-0.2)).lastInsertRowid;
+// Tags fictícias para agrupar os perfis (filtro da biblioteca)
+const tagId = (name) => db.prepare("INSERT INTO tags (name) VALUES (?)").run(name).lastInsertRowid;
+const tagCentro = tagId("Centro");
+const tagSul = tagId("Região Sul");
+const addTag = db.prepare("INSERT INTO ig_source_tags (source_id, tag_id) VALUES (?, ?)");
+addTag.run(src1, tagCentro);
+addTag.run(src2, tagCentro);
+addTag.run(src3, tagSul);
 const media = db.prepare("INSERT INTO ig_media (media_id, source_id, username, permalink, posted_at, status, job_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
 media.run("demo1", src1, "vagas_exemplo", "https://www.instagram.com/p/EXEMPLO1/", iso(-1), "imported", ids.ig1, null, iso(-0.9));
 media.run("demo2", src2, "empregos_centro", "https://www.instagram.com/p/EXEMPLO2/", iso(-3), "imported", ids.ig2, null, iso(-2.9));

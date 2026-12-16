@@ -16,6 +16,7 @@ import { renderCard } from "../services/card.js";
 import { getSetting } from "../settings.js";
 import { queueAutoPosts } from "../automation.js";
 import { attachOffers } from "../offers.js";
+import { jobTagFilter, attachSourceTags } from "../tags.js";
 
 const router = Router();
 const upload = multer({
@@ -157,8 +158,33 @@ router.get("/jobs", (req, res) => {
     const like = `%${q}%`;
     params.push(like, like, like, like);
   }
+  const tag = req.query.tag ? jobTagFilter(String(req.query.tag)) : null;
+  if (tag) {
+    where += ` AND ${tag.sql}`;
+    params.push(...tag.params);
+  }
   const order = SORTS[req.query.sort] || SORTS.updated;
-  res.json(attachOffers(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY ${order}`).all(...params)));
+  res.json(attachSourceTags(attachOffers(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY ${order}`).all(...params))));
+});
+
+// Quantas vagas de cada tag (pelo perfil de origem) existem no status atual — para o filtro da biblioteca
+router.get("/jobs/tag-counts", (req, res) => {
+  const status = STATUSES.includes(req.query.status) ? req.query.status : "active";
+  const kind = kindOf(req.query.kind);
+  const tags = db
+    .prepare(
+      `SELECT t.id, t.name, COUNT(DISTINCT j.id) AS n FROM tags t
+       JOIN ig_source_tags st ON st.tag_id = t.id
+       JOIN ig_sources s ON s.id = st.source_id
+       LEFT JOIN jobs j ON j.source_username = s.username COLLATE NOCASE AND j.status = ? AND j.kind = ?
+       GROUP BY t.id ORDER BY t.name COLLATE NOCASE`
+    )
+    .all(status, kind);
+  const none = jobTagFilter("none");
+  const untagged = db
+    .prepare(`SELECT COUNT(*) AS n FROM jobs j WHERE j.status = ? AND j.kind = ? AND ${none.sql}`)
+    .get(status, kind).n;
+  res.json({ tags, untagged });
 });
 
 router.get("/jobs/:id", (req, res) => {
@@ -171,7 +197,7 @@ router.get("/jobs/:id", (req, res) => {
        FROM posts p WHERE p.job_id = ? ORDER BY (p.status = 'scheduled') DESC, p.scheduled_at DESC LIMIT 20`
     )
     .all(job.id);
-  res.json(attachOffers([job])[0]);
+  res.json(attachSourceTags(attachOffers([job]))[0]);
 });
 
 router.post("/jobs", async (req, res) => {

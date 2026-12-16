@@ -207,4 +207,21 @@ CREATE TABLE IF NOT EXISTS offer_links (
 addColumn("wa_groups", "offers_enabled", "INTEGER NOT NULL DEFAULT 0");
 addColumn("offers", "photo", "TEXT"); // foto enviada nas ofertas manuais (base para a arte com preço)
 
+// Tags dos perfis do Instagram (ex.: cidade ou região). As vagas importadas herdam as tags do
+// perfil de origem, então marcar um perfil depois também organiza as vagas que já vieram dele.
+db.exec(`
+CREATE TABLE IF NOT EXISTS tags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS ig_source_tags (
+  source_id INTEGER NOT NULL REFERENCES ig_sources(id) ON DELETE CASCADE,
+  tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (source_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ig_source_tags_tag ON ig_source_tags(tag_id);
+CREATE INDEX IF NOT EXISTS idx_jobs_source_username ON jobs(source_username COLLATE NOCASE);
+`);
+
 export const nowIso = () => new Date().toISOString();
