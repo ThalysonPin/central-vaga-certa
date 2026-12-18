@@ -448,3 +448,27 @@ button.tag-chip { cursor: pointer; }
   #add-source input[name="tags"] { width: 100% !important; }
   .bulk-bar .row { margin-left: 0 !important; }
 }
+
+/* ---------------------------------------------------------------- Modelos de IA */
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.tpl-card { display: flex; flex-direction: column; overflow: hidden; }
+.tpl-thumb { aspect-ratio: 16 / 9; background: var(--surface-2); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+.tpl-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tpl-noref { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.tpl-noref svg { width: 26px; height: 26px; opacity: .6; }
+.tpl-body { padding: 14px 16px 6px; flex: 1; }
+.tpl-body h3 { font-size: 15px; margin: 0 0 8px; }
+.tpl-prompt { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tpl-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.tpl-fields { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
+.tpl-ref { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.tpl-ref img { width: 120px; height: 150px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+.tpl-pick select { min-width: 0; }
+.engine-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.engine-opt { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: #fff; }
+.engine-opt.on { border-color: var(--brand); background: var(--brand-50); }
+.engine-opt input { accent-color: var(--brand); margin-top: 3px; }
+.engine-opt span { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.engine-opt small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+#tp-model-box[hidden] { display: none; }
+@media (max-width: 720px) { .engine-opts { grid-template-columns: 1fr; } }

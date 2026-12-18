@@ -224,4 +224,25 @@ CREATE INDEX IF NOT EXISTS idx_ig_source_tags_tag ON ig_source_tags(tag_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_source_username ON jobs(source_username COLLATE NOCASE);
 `);
 
+// Modelos de prompt salvos pelo administrador: estilo das imagens geradas (OpenAI) e das descrições (Claude).
+db.exec(`
+CREATE TABLE IF NOT EXISTS prompt_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL,                     -- image | text
+  kind TEXT NOT NULL DEFAULT 'job',       -- job (vagas) | post (outros posts)
+  name TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  size TEXT NOT NULL DEFAULT 'vertical',  -- imagens: vertical | square | horizontal
+  quality TEXT NOT NULL DEFAULT 'medium', -- imagens: medium | high
+  reference_image TEXT,                   -- imagens: arte de referência do estilo (opcional)
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_prompt_templates_type ON prompt_templates(type, kind);
+`);
+// Gerador de cada modelo de imagem: openai (gpt-image-1) | openrouter (modelo escolhido) | svg (arte desenhada pelo Claude)
+addColumn("prompt_templates", "engine", "TEXT NOT NULL DEFAULT 'openai'");
+addColumn("prompt_templates", "model", "TEXT"); // modelo da OpenRouter (vazio = o padrão das Configurações)
+
 export const nowIso = () => new Date().toISOString();

@@ -57,6 +57,8 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
 | **Outros posts** | Biblioteca separada para avisos, dicas e divulgações que não são vagas, com texto e arte por IA (rótulos como *DICA* ou *AVISO*) e o mesmo fluxo de publicação. |
 | **Achadinhos (afiliados)** | Ofertas da Shopee pelo link do produto ou pela busca da API de afiliados (preço, desconto, comissão e vendas), com texto montado por um modelo editável ou pela IA e imagem com a foto do produto ou uma arte com preço. Cada grupo recebe um link com sub IDs próprios, para o relatório da Shopee mostrar qual grupo vendeu. Também aceita cadastro manual, sem a API. |
+| **Modelos de IA** | Prompts salvos para gerar as artes no seu padrão visual, com o gerador escolhido por modelo: Claude + SVG (o Claude desenha a arte em vetor, com os textos sempre corretos), OpenRouter (Gemini, Seedream, FLUX, GPT Image…) ou OpenAI, com campos como `{titulo}` e `{destaques}` preenchidos a partir do texto e arte de referência opcional, e modelos de descrição com estrutura e tom fixos para o texto gerado pelo Claude. Cada tipo pode ter um modelo padrão para vagas e outro para posts. |
+| **Tags por perfil** | Perfis do Instagram acompanhados recebem tags (ex.: cidade), uma a uma ou em lote, e a biblioteca de vagas filtra pela tag do perfil de origem. |
 | **Grupos por finalidade** | Cada grupo do WhatsApp recebe vagas e posts, achadinhos ou os dois; a publicação já vem com os grupos certos marcados. |
 | **Agendamentos** | Alterar a data, editar, enviar agora ou cancelar, a partir da biblioteca, do editor da vaga ou da agenda. |
 | **Histórico** | Resultado por destino (grupo ou conta e formato do Instagram, com link do post), erros detalhados e reenvio apenas das falhas. |
@@ -262,6 +264,7 @@ Peça acesso à **Open API** no portal de afiliados da Shopee (affiliate.shopee.
 | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `EVOLUTION_API_VERSION` | Conexão com o WhatsApp |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | IA de texto e de conteúdo das artes |
 | `OPENAI_API_KEY`, `IMAGE_PROVIDER` | Ilustração e restauração de imagem com IA (opcional) |
+| `OPENROUTER_API_KEY` | Geradores de imagem da OpenRouter nos Modelos de IA (opcional) |
 | `META_ACCESS_TOKEN`, `IG_BUSINESS_ID`, `GRAPH_API_VERSION` | Importação e publicação no Instagram (opcional) |
 | `SHOPEE_APP_ID`, `SHOPEE_SECRET` | API de afiliados da Shopee (opcional; também podem ser definidos no painel) |
 | `PUBLIC_URL` | Endereço público com HTTPS de onde a Meta baixa as mídias (opcional: é detectado no primeiro acesso) |

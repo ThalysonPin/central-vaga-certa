@@ -10,7 +10,8 @@ import {
   enhanceBuffer,
   deleteImageIfUnused,
 } from "../services/images.js";
-import { generatePostText, generateCardContent, generateOpenAIImage, enhanceOpenAIImage } from "../services/ai.js";
+import { generatePostText, generateCardContent, generateOpenAIImage, generateTemplateImage, generateOpenRouterImage, generateSvgArt, enhanceOpenAIImage } from "../services/ai.js";
+import { resolveTemplate, fillImagePrompt, SIZES, ASPECTS, CANVAS } from "../templates.js";
 import { jobHashes, findDuplicate } from "../importer.js";
 import { renderCard } from "../services/card.js";
 import { getSetting } from "../settings.js";
@@ -70,14 +71,58 @@ router.post("/ai/text", async (req, res) => {
   const { image, text, instructions } = req.body || {};
   const imageBase64 = image ? readImageBase64(image) : null;
   if (image && !imageBase64) return res.status(400).json({ error: "Imagem não encontrada." });
-  res.json(await generatePostText({ imageBase64, text, instructions, kind: kindOf(req.body?.kind), adminId: req.admin.id }));
+  const kind = kindOf(req.body?.kind);
+  // Achadinhos têm o próprio modelo de texto (Achadinhos → Configuração)
+  const template = kind === "offer" ? null : resolveTemplate("text", kind, req.body?.template_id);
+  const result = await generatePostText({ imageBase64, text, instructions, kind, adminId: req.admin.id, template });
+  res.json({ ...result, template: template ? { id: template.id, name: template.name } : null });
 });
 
 router.post("/ai/image", async (req, res) => {
   const { text, instructions } = req.body || {};
-  const provider = req.body?.provider || getSetting("image_provider");
+  const kind = kindOf(req.body?.kind);
   const brandName = getSetting("brand_name");
-  const card = await generateCardContent({ text, instructions, kind: kindOf(req.body?.kind), adminId: req.admin.id });
+  // Modelo de imagem: escolhido no editor ou o marcado como padrão; provider "card"/"openai" usa o gerador embutido
+  const template = req.body?.provider ? resolveTemplate("image", kind, req.body?.template_id ?? "system") : resolveTemplate("image", kind, req.body?.template_id);
+  if (template) {
+    const engine = template.engine || "openai";
+    const reference = template.reference_image ? readImageBuffer(template.reference_image) : null;
+    const info = { id: template.id, name: template.name, engine };
+    if (engine === "svg") {
+      // Claude desenha a arte inteira em SVG (sem gerador de imagem externo)
+      const [width, height] = CANVAS[template.size] || CANVAS.vertical;
+      const art = await generateSvgArt({
+        text, instructions, template, kind, width, height, reference,
+        brandName, brandColor: getSetting("brand_color"), adminId: req.admin.id,
+      });
+      return res.json({ image: await saveImage(art.buffer, { quality: 92 }), card: { headline: art.headline }, provider: "template", template: info });
+    }
+    const keyName = engine === "openrouter" ? "openrouter_api_key" : "openai_api_key";
+    if (!getSetting(keyName)) {
+      const label = engine === "openrouter" ? "OpenRouter" : "OpenAI";
+      return res.status(400).json({ error: `Este modelo usa a ${label}. Configure a chave da ${label} em Configurações.` });
+    }
+    const card = await generateCardContent({ text, instructions, kind, adminId: req.admin.id });
+    const prompt = fillImagePrompt(template, card, brandName);
+    const buffer = engine === "openrouter"
+      ? await generateOpenRouterImage(prompt, {
+          model: template.model || getSetting("openrouter_image_model"),
+          aspectRatio: ASPECTS[template.size] || ASPECTS.vertical,
+          size: SIZES[template.size] || SIZES.vertical,
+          quality: template.quality,
+          reference,
+          adminId: req.admin.id,
+        })
+      : await generateTemplateImage(prompt, {
+          size: SIZES[template.size] || SIZES.vertical,
+          quality: template.quality,
+          reference,
+          adminId: req.admin.id,
+        });
+    return res.json({ image: await saveImage(buffer), card, provider: "template", template: info });
+  }
+  const provider = req.body?.provider || getSetting("image_provider");
+  const card = await generateCardContent({ text, instructions, kind, adminId: req.admin.id });
   const buffer =
     provider === "openai"
       ? await generateOpenAIImage(card, brandName, { adminId: req.admin.id })

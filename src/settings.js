@@ -11,6 +11,9 @@ export const SETTINGS = {
   evolution_version: { env: "EVOLUTION_API_VERSION", secret: false, default: "v2" },
   anthropic_api_key: { env: "ANTHROPIC_API_KEY", secret: true, default: "" },
   openai_api_key: { env: "OPENAI_API_KEY", secret: true, default: "" },
+  // OpenRouter: acesso a vários geradores de imagem (Gemini "Nano Banana", Seedream, FLUX, GPT Image…) com uma chave só
+  openrouter_api_key: { env: "OPENROUTER_API_KEY", secret: true, default: "" },
+  openrouter_image_model: { env: null, secret: false, default: "google/gemini-2.5-flash-image" },
   image_provider: { env: "IMAGE_PROVIDER", secret: false, default: "card" }, // card | openai
   brand_name: { env: null, secret: false, default: "Central Vaga Certa" },
   brand_color: { env: null, secret: false, default: "#1f4fd8" },

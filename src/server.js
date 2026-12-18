@@ -15,6 +15,7 @@ import systemRoutes from "./routes/system.js";
 import instagramRoutes from "./routes/instagram.js";
 import costRoutes from "./routes/costs.js";
 import offerRoutes from "./routes/offers.js";
+import templateRoutes from "./routes/templates.js";
 import { startImporter } from "./importer.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
@@ -41,7 +42,7 @@ function rememberPublicUrl(req, res, next) {
   next();
 }
 
-app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes, offerRoutes);
+app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes, offerRoutes, templateRoutes);
 
 // Mídias preparadas para o Instagram: públicas (a Meta não faz login), com nomes aleatórios
 // impossíveis de adivinhar e apagadas depois de 3 dias.
@@ -78,6 +79,7 @@ function cleanupOrphanImages() {
     ...db.prepare("SELECT image FROM jobs WHERE image IS NOT NULL").all().map((r) => r.image),
     ...db.prepare("SELECT image FROM posts WHERE image IS NOT NULL").all().map((r) => r.image),
     ...db.prepare("SELECT photo FROM offers WHERE photo IS NOT NULL").all().map((r) => r.photo),
+    ...db.prepare("SELECT reference_image FROM prompt_templates WHERE reference_image IS NOT NULL").all().map((r) => r.reference_image),
   ]);
   for (const name of fs.readdirSync(UPLOAD_DIR)) {
     if (used.has(name)) continue;

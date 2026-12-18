@@ -359,6 +359,7 @@ const ROUTES = {
   painel: { title: "Painel", icon: "home", render: renderDashboard },
   vagas: { title: "Biblioteca de vagas", icon: "library", render: (view) => renderLibrary(view, "job") },
   posts: { title: "Outros posts", icon: "megaphone", render: (view) => renderLibrary(view, "post") },
+  modelos: { title: "Modelos de IA", icon: "sparkles", render: renderTemplates },
   achadinhos: { title: "Achadinhos", icon: "bag", render: renderOffers },
   instagram: { title: "Instagram", icon: "instagram", render: renderInstagram },
   agendamentos: { title: "Agendamentos", icon: "clock", render: renderScheduled },
@@ -823,6 +824,13 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   const fromInstagram = job.source === "instagram";
   const defaultProvider = settings?.image_provider?.value || "card";
   const hasOpenAI = settings?.openai_api_key?.isSet;
+  // Modelos salvos (Modelos de IA) para este tipo de publicação
+  const templates = isOffer ? [] : await api("/templates").then((all) => all.filter((t) => t.kind === kind)).catch(() => []);
+  const imageTpls = templates.filter((t) => t.type === "image");
+  const textTpls = templates.filter((t) => t.type === "text");
+  const tplReady = (t) => !engineKey(t.engine) || settings?.[engineKey(t.engine)]?.isSet;
+  const defaultImageTpl = imageTpls.find((t) => t.is_default && tplReady(t)) || null;
+  const defaultTextTpl = textTpls.find((t) => t.is_default);
 
   const m = openModal(`
     <div class="modal-head"><h2>${isOffer ? "Editar oferta" : isPost ? (id ? "Editar post" : "Novo post") : id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
@@ -868,11 +876,13 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
             <div class="small muted" style="margin-bottom:10px">Cria uma arte a partir do texto ${isPost ? "do post" : "da vaga"}.</div>
             <div class="row">
               <select id="provider" style="flex:1">
-                <option value="card" ${defaultProvider === "card" ? "selected" : ""}>Arte padrão (Claude)</option>
-                <option value="openai" ${defaultProvider === "openai" ? "selected" : ""} ${hasOpenAI ? "" : "disabled"}>Ilustração (OpenAI)${hasOpenAI ? "" : " — configure a chave"}</option>
+                <option value="card" ${!defaultImageTpl && defaultProvider === "card" ? "selected" : ""}>Arte padrão (Claude)</option>
+                <option value="openai" ${!defaultImageTpl && defaultProvider === "openai" ? "selected" : ""} ${hasOpenAI ? "" : "disabled"}>Ilustração (OpenAI)${hasOpenAI ? "" : " — configure a chave"}</option>
+                ${imageTpls.length ? `<optgroup label="Seus modelos">${imageTpls.map((t) => `<option value="tpl:${t.id}" ${defaultImageTpl?.id === t.id ? "selected" : ""} ${tplReady(t) ? "" : "disabled"}>${esc(t.name)} · ${TPL_ENGINES[t.engine]?.short || "OpenAI"}${t.is_default ? " ★" : ""}${tplReady(t) ? "" : " — configure a chave"}</option>`).join("")}</optgroup>` : ""}
               </select>
               <button class="btn ai sm" id="gen-img">${icon("sparkles")}Gerar</button>
             </div>
+            <div class="small" style="margin-top:8px"><a class="link-btn small" href="#/modelos" target="_blank" rel="noopener">${imageTpls.length ? "Gerenciar modelos de imagem" : "Criar um modelo de imagem com o seu padrão"}</a></div>
           </div>`}
         </div>
         <div>
@@ -892,6 +902,14 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               </div>
               <button class="btn ai sm" id="gen-text">${icon("sparkles")}<span>Gerar texto</span></button>
             </div>
+            ${!isOffer ? `<div class="row tpl-pick" style="margin-top:10px">
+              <label for="text-tpl" class="small muted" style="white-space:nowrap">Modelo</label>
+              <select id="text-tpl" style="flex:1">
+                <option value="system">Padrão do sistema</option>
+                ${textTpls.map((t) => `<option value="${t.id}" ${defaultTextTpl?.id === t.id ? "selected" : ""}>${esc(t.name)}${t.is_default ? " ★" : ""}</option>`).join("")}
+              </select>
+              <a class="link-btn small" href="#/modelos" target="_blank" rel="noopener">${textTpls.length ? "Gerenciar" : "Criar modelo"}</a>
+            </div>` : ""}
             <input type="text" id="instructions" placeholder="${isOffer ? "Instruções opcionais (ex.: destacar que é ótimo para presente, tom mais divertido…)" : isPost ? "Sobre o que é o post? (ex.: divulgar o site vagacerta.tedsptech.com com 3 benefícios)" : "Instruções opcionais (ex.: destacar que é para PCD, tom mais formal…)"}" style="margin-top:10px">
           </div>
           <div class="field">
@@ -1040,7 +1058,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       const current = f("#text").value;
       const result = await api("/ai/text", {
         method: "POST",
-        body: { image: draft.image, text: current, instructions: f("#instructions").value, kind },
+        body: { image: draft.image, text: current, instructions: f("#instructions").value, kind, ...(f("#text-tpl") ? { template_id: f("#text-tpl").value } : {}) },
       });
       f("#text").value = result.text;
       if (!f("#title").value.trim() && result.title) f("#title").value = result.title;
@@ -1048,7 +1066,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       if (f("#location") && !f("#location").value.trim() && result.location) f("#location").value = result.location;
       syncHints();
       syncPreview();
-      toast("Texto gerado! Revise antes de salvar.", "success");
+      toast(result.template ? `Texto gerado com o modelo "${result.template.name}". Revise antes de salvar.` : "Texto gerado! Revise antes de salvar.", "success");
     }, "Gerando…");
 
   if (isOffer) bindOfferEditor({ f, id, offer, draft, setImage, syncImage, syncHints, syncPreview });
@@ -1062,13 +1080,20 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
     const res = await withBusy(e.currentTarget, () =>
       api("/ai/image", {
         method: "POST",
-        body: { text: f("#text").value, instructions: f("#instructions").value, provider: f("#provider").value, kind },
+        body: {
+          text: f("#text").value,
+          instructions: f("#instructions").value,
+          kind,
+          ...(f("#provider").value.startsWith("tpl:")
+            ? { template_id: f("#provider").value.slice(4) }
+            : { provider: f("#provider").value, template_id: "system" }),
+        },
       }), "Gerando…");
     draft.image = prev;
     if (res?.image) setImage(res.image);
     if (res && !f("#title").value.trim() && res.card?.headline) f("#title").value = res.card.headline;
     syncImage();
-    if (res) toast("Imagem gerada!", "success");
+    if (res) toast(res.template ? `Imagem gerada com o modelo "${res.template.name}".${res.template.engine === "svg" ? "" : " Confira os textos da arte."}` : "Imagem gerada!", "success");
   };
 
   async function save(btn, thenPublish, approve = false) {
@@ -2024,6 +2049,8 @@ async function renderSettings(view) {
           <p>Usada para gerar o texto a partir da imagem e a arte a partir do texto.</p>
           ${input("anthropic_api_key", "Chave da Anthropic (Claude)", { type: "password", hint: 'Obrigatória para a IA. Crie em <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>.' })}
           ${input("openai_api_key", "Chave da OpenAI (opcional)", { type: "password", hint: "Habilita o gerador de ilustrações da OpenAI (gpt-image-1)." })}
+          ${input("openrouter_api_key", "Chave da OpenRouter (opcional)", { type: "password", hint: 'Habilita geradores de imagem de vários fornecedores (Gemini "Nano Banana", Seedream, FLUX, GPT Image) nos Modelos de IA. Crie em <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">openrouter.ai/settings/keys</a> e adicione créditos.' })}
+          ${input("openrouter_image_model", "Modelo de imagem padrão da OpenRouter", { hint: 'ID do modelo, ex.: google/gemini-2.5-flash-image. Veja a lista em <a href="https://openrouter.ai/models?output_modalities=image" target="_blank" rel="noopener">openrouter.ai/models</a>. Cada modelo de imagem pode usar outro.' })}
           <div class="field"><label for="s-image_provider">Gerador de imagem padrão</label>
             <select id="s-image_provider" name="image_provider" ${s.image_provider.fromEnv ? "disabled" : ""}>
               <option value="card" ${s.image_provider.value === "card" ? "selected" : ""}>Arte padrão da marca (Claude + modelo)</option>
@@ -2544,6 +2571,246 @@ async function renderIgImport(view, data, s, reload) {
 // ------------------------------------------------------------------ custos de IA
 const costState = { days: 30 };
 
+// ------------------------------------------------------------------ modelos de IA (prompts salvos)
+const TPL_KIND_LABEL = { job: "Vagas", post: "Outros posts" };
+const TPL_SIZE_LABEL = { vertical: "Vertical (2:3)", square: "Quadrado (1:1)", horizontal: "Horizontal (3:2)" };
+const TPL_ENGINES = {
+  svg: { label: "Claude + SVG", short: "Claude (SVG)", hint: "O Claude desenha a arte em vetor. Os textos saem sempre corretos e o custo é baixo (só o Claude), mas o visual é gráfico: formas, cores, ícones e tipografia, sem fotos." },
+  openrouter: { label: "OpenRouter", short: "OpenRouter", hint: "Geradores de imagem de vários fornecedores com uma chave só. Fazem fotos e ilustrações; confira os textos, que às vezes saem com erro de letra." },
+  openai: { label: "OpenAI (gpt-image-1)", short: "OpenAI", hint: "Ilustrações e fotos com a OpenAI. Confira os textos, que às vezes saem com erro de letra." },
+};
+const engineKey = (engine) => ({ openai: "openai_api_key", openrouter: "openrouter_api_key" })[engine];
+const TPL_IMAGE_FIELDS = [
+  ["titulo", "cargo ou título"], ["empresa", "empresa"], ["local", "cidade/UF"], ["salario", "salário"],
+  ["destaques", "requisitos e benefícios"], ["chamada", "chamada para ação"], ["etiqueta", "etiqueta do post"],
+  ["marca", "nome da marca"], ["cena", "cena sugerida pela IA"],
+];
+const TPL_EXAMPLES = {
+  image: [
+    ["Cartaz moderno", `Cartaz vertical de vaga de emprego para o grupo de WhatsApp "{marca}". Design moderno e limpo, fundo azul-escuro com detalhes em amarelo, tipografia grande e legível.
+No topo, uma etiqueta amarela escrita "VAGA DE EMPREGO". Título principal bem grande: "{titulo}".
+Abaixo: "{empresa}" e "{local}" com um ícone de localização. Se houver, salário em destaque: "{salario}".
+Lista com ícones de check: {destaques}.
+Botão no rodapé: "{chamada}". Ilustração de fundo discreta: {cena}.`],
+    ["Foto com texto", `Foto realista e profissional de: {cena}. Faixa escura em degradê na parte de baixo da imagem.
+Sobre a faixa, em letras brancas grandes e em negrito: "{titulo}". Logo abaixo, menor: "{local}".
+Etiqueta amarela no canto superior esquerdo: "{etiqueta}". No rodapé, pequeno: "{marca}".`],
+  ],
+  text: [
+    ["Objetivo com emojis", `Siga esta estrutura, mostrando cada parte só se a informação existir:
+📢 *VAGA: CARGO EM MAIÚSCULAS*
+🏢 Empresa · 📍 Cidade/UF · 💰 Salário
+✅ *Requisitos:* lista curta com "•"
+🎁 *Benefícios:* lista curta com "•"
+📩 *Como se candidatar:* o contato exatamente como informado
+Tom direto e animado, frases curtas, no máximo 14 linhas.`],
+    ["Formal sem emojis", `Tom formal e profissional, sem emojis.
+Comece com uma frase de abertura apresentando a vaga e a empresa.
+Depois use tópicos com hífen nas seções *Atividades*, *Requisitos*, *Benefícios* e *Como se candidatar*.
+Termine com uma frase curta de incentivo.`],
+  ],
+};
+let tplTab = "image";
+
+async function renderTemplates(view) {
+  const [all, settings] = await Promise.all([api("/templates"), loadSettings().catch(() => null)]);
+  const missingKey = (engine) => engineKey(engine) && !settings?.[engineKey(engine)]?.isSet;
+  const list = all.filter((t) => t.type === tplTab);
+  const missing = [...new Set(list.filter((t) => t.type === "image" && missingKey(t.engine)).map((t) => TPL_ENGINES[t.engine].short))];
+  const tab = (key, label) => `<button data-ttab="${key}" class="${tplTab === key ? "active" : ""}">${label} <span class="tab-count">${all.filter((t) => t.type === key).length}</span></button>`;
+  view.innerHTML = `
+    <div class="toolbar">
+      <div class="tabs">${tab("image", "Imagens")}${tab("text", "Descrições")}</div>
+      <span class="spacer"></span>
+      <button class="btn" id="tpl-new">${icon("plus")}Novo modelo de ${tplTab === "image" ? "imagem" : "descrição"}</button>
+    </div>
+    <p class="muted small" style="margin:-6px 0 16px">${tplTab === "image"
+      ? "Salve prompts com o seu padrão visual. No editor da vaga, escolha o modelo em <strong>Gerar imagem com IA</strong>: a IA lê o texto da vaga, preenche os campos do modelo e cria a arte com o gerador escolhido (Claude + SVG, OpenRouter ou OpenAI). Você pode anexar uma arte de referência para a IA seguir o estilo."
+      : "Salve orientações de estrutura, tom e formatação. No editor, escolha o modelo em <strong>Texto com IA</strong>. A IA continua usando só as informações da vaga, sem inventar dados."}</p>
+    ${missing.length ? `<div class="card card-pad" style="margin-bottom:16px;border-color:#fde68a;background:var(--warn-50)"><strong>Falta a chave da ${missing.join(" e da ")}</strong> em <a href="#/configuracoes">Configurações</a> para gerar imagens com alguns destes modelos. Os modelos <strong>Claude + SVG</strong> só precisam da chave da Anthropic.</div>` : ""}
+    ${list.length ? `<div class="tpl-grid">${list.map(tplCard).join("")}</div>` : `<div class="card empty">${icon(tplTab === "image" ? "image" : "sparkles")}<h3>Nenhum modelo de ${tplTab === "image" ? "imagem" : "descrição"}</h3>
+      <p>${tplTab === "image" ? "Crie um modelo para gerar as artes das vagas sempre no mesmo padrão." : "Crie um modelo para as descrições saírem sempre com a mesma estrutura e tom."}</p>
+      <button class="btn" id="tpl-empty">${icon("plus")}Criar modelo</button></div>`}`;
+
+  const reload = () => renderTemplates(view);
+  $$("[data-ttab]", view).forEach((b) => (b.onclick = () => { tplTab = b.dataset.ttab; reload(); }));
+  const create = () => openTemplateEditor({ type: tplTab }, reload);
+  $("#tpl-new", view).onclick = create;
+  $("#tpl-empty", view)?.addEventListener("click", create);
+  $$("[data-tpl]", view).forEach((b) => (b.onclick = async () => {
+    const t = all.find((x) => x.id === Number(b.dataset.id));
+    const action = b.dataset.tpl;
+    if (action === "edit") return openTemplateEditor(t, reload);
+    if (action === "copy") return openTemplateEditor({ ...t, id: null, name: `${t.name} (cópia)`, is_default: 0 }, reload);
+    if (action === "default") {
+      return withBusy(b, async () => {
+        await api(`/templates/${t.id}`, { method: "PUT", body: { is_default: !t.is_default } });
+        toast(t.is_default ? "Este modelo deixou de ser o padrão." : `"${t.name}" agora é o padrão para ${TPL_KIND_LABEL[t.kind].toLowerCase()}.`, "success");
+        reload();
+      });
+    }
+    if (action === "delete") {
+      if (!(await confirmDialog({ title: "Excluir modelo", message: `O modelo "${t.name}" será excluído. As imagens e textos já gerados com ele não mudam.`, confirm: "Excluir", danger: true }))) return;
+      return withBusy(b, async () => {
+        await api(`/templates/${t.id}`, { method: "DELETE" });
+        toast("Modelo excluído.", "success");
+        reload();
+      });
+    }
+  }));
+}
+
+function tplCard(t) {
+  const badges = [`<span class="badge">${TPL_KIND_LABEL[t.kind]}</span>`];
+  if (t.is_default) badges.unshift(`<span class="badge ok">${icon("check").replace("<svg", '<svg width="11" height="11"')} Padrão</span>`);
+  if (t.type === "image") {
+    badges.push(`<span class="badge info" title="${esc(t.model || "")}">${TPL_ENGINES[t.engine]?.short || "OpenAI"}${t.engine === "openrouter" && t.model ? ` · ${esc(t.model.split("/").pop())}` : ""}</span>`);
+    badges.push(`<span class="badge">${TPL_SIZE_LABEL[t.size]}</span>`);
+    if (t.quality === "high") badges.push(`<span class="badge">Alta qualidade</span>`);
+    if (t.reference_image) badges.push(`<span class="badge brand">Com referência</span>`);
+  }
+  return `<article class="card tpl-card">
+    ${t.type === "image" ? `<div class="tpl-thumb">${t.reference_image ? `<img src="${imgUrl(t.reference_image)}" alt="Arte de referência" loading="lazy">` : `<div class="tpl-noref">${icon("image")}<span>Sem arte de referência</span></div>`}</div>` : ""}
+    <div class="tpl-body">
+      <h3>${esc(t.name)}</h3>
+      <div class="job-badges">${badges.join("")}</div>
+      <p class="tpl-prompt">${esc(t.prompt)}</p>
+    </div>
+    <div class="tpl-foot">
+      <button class="btn secondary sm" data-tpl="edit" data-id="${t.id}">${icon("edit")}Editar</button>
+      <button class="btn ghost sm" data-tpl="default" data-id="${t.id}" title="${t.is_default ? "Deixar de usar como padrão" : `Pré-selecionar este modelo no editor de ${TPL_KIND_LABEL[t.kind].toLowerCase()}`}">${t.is_default ? "Tirar padrão" : "Tornar padrão"}</button>
+      <span class="spacer"></span>
+      <button class="btn ghost sm" data-tpl="copy" data-id="${t.id}" title="Criar uma cópia para variar o modelo">Duplicar</button>
+      <button class="btn ghost sm" data-tpl="delete" data-id="${t.id}" title="Excluir">${icon("trash")}</button>
+    </div>
+  </article>`;
+}
+
+// Sugestões de modelos de imagem da OpenRouter (o administrador pode digitar qualquer outro ID)
+const OR_MODELS = [
+  ["google/gemini-2.5-flash-image", "Gemini 2.5 Flash Image (Nano Banana) — barato"],
+  ["google/gemini-3.1-flash-image", "Gemini 3.1 Flash Image (Nano Banana 2)"],
+  ["google/gemini-3-pro-image", "Gemini 3 Pro Image (Nano Banana Pro) — melhor texto, mais caro"],
+  ["bytedance-seed/seedream-4.5", "Seedream 4.5 — por imagem"],
+  ["black-forest-labs/flux.2-pro", "FLUX.2 Pro"],
+  ["openai/gpt-image-2", "OpenAI GPT Image 2"],
+];
+
+async function openTemplateEditor(tpl, onSaved) {
+  const type = tpl.type;
+  const isImage = type === "image";
+  const settings = isImage ? await loadSettings().catch(() => null) : null;
+  const settingsModel = settings?.openrouter_image_model?.value || "google/gemini-2.5-flash-image";
+  // Modelo novo: começa pelo gerador que já tem chave (OpenRouter > OpenAI > Claude + SVG)
+  const engine = tpl.engine || (settings?.openrouter_api_key?.isSet ? "openrouter" : settings?.openai_api_key?.isSet ? "openai" : "svg");
+  let reference = tpl.reference_image || null;
+  const m = openModal(`
+    <div class="modal-head"><h2>${tpl.id ? "Editar" : "Novo"} modelo de ${isImage ? "imagem" : "descrição"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-body">
+      <div class="grid-2">
+        <div class="field"><label for="tp-name">Nome *</label><input id="tp-name" type="text" maxlength="60" value="${esc(tpl.name || "")}" placeholder="${isImage ? "Ex.: Arte azul com foto" : "Ex.: Objetivo com emojis"}"></div>
+        <div class="field"><label for="tp-kind">Usar em</label><select id="tp-kind">${Object.entries(TPL_KIND_LABEL).map(([v, l]) => `<option value="${v}" ${(tpl.kind || "job") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      </div>
+      <div class="field">
+        <div class="row"><label for="tp-prompt">Prompt *</label><span class="spacer"></span><span class="small muted">Exemplos:</span>
+          ${TPL_EXAMPLES[type].map(([label], i) => `<button type="button" class="link-btn small" data-example="${i}">${esc(label)}</button>`).join(" · ")}</div>
+        <textarea id="tp-prompt" rows="${isImage ? 9 : 10}" maxlength="4000" placeholder="${isImage ? "Descreva o visual da arte e onde vai cada informação. Use os campos abaixo." : "Descreva a estrutura, o tom, os emojis e a formatação da descrição."}">${esc(tpl.prompt || "")}</textarea>
+        ${isImage
+          ? `<div class="tpl-fields">${TPL_IMAGE_FIELDS.map(([k, l]) => `<button type="button" class="chip-btn" data-field="${k}" title="${esc(l)}">{${k}}</button>`).join("")}</div>
+             <span class="hint">A IA lê o texto da vaga e preenche os campos (campos sem informação ficam vazios). Se o prompt não usar nenhum campo, o conteúdo da vaga é acrescentado no fim.</span>`
+          : `<span class="hint">Vale para o botão <strong>Gerar texto</strong>. As instruções digitadas no editor continuam valendo e são somadas ao modelo.</span>`}
+      </div>
+      ${isImage ? `
+      <div class="field"><label>Gerador</label>
+        <div class="engine-opts">${Object.entries(TPL_ENGINES).map(([v, e]) => `<label class="engine-opt"><input type="radio" name="tp-engine" value="${v}" ${engine === v ? "checked" : ""}><span><strong>${e.label}</strong><small>${e.hint}</small></span></label>`).join("")}</div>
+      </div>
+      <div class="field" id="tp-model-box"><label for="tp-model">Modelo da OpenRouter</label>
+        <input id="tp-model" type="text" maxlength="100" list="or-models" value="${esc(tpl.model || "")}" placeholder="Padrão das Configurações (${esc(settingsModel)})" autocomplete="off">
+        <datalist id="or-models">${OR_MODELS.map(([id, l]) => `<option value="${id}">${l}</option>`).join("")}</datalist>
+        <span class="hint">Deixe vazio para usar o padrão. Lista completa em <a href="https://openrouter.ai/models?output_modalities=image" target="_blank" rel="noopener">openrouter.ai/models</a>.</span>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label for="tp-size">Formato</label><select id="tp-size">${Object.entries(TPL_SIZE_LABEL).map(([v, l]) => `<option value="${v}" ${(tpl.size || "vertical") === v ? "selected" : ""}>${l}${v === "vertical" ? " — feed e WhatsApp" : ""}</option>`).join("")}</select></div>
+        <div class="field"><label for="tp-quality">Qualidade</label><select id="tp-quality">
+          <option value="medium" ${tpl.quality !== "high" ? "selected" : ""}>Média (mais barata)</option>
+          <option value="high" ${tpl.quality === "high" ? "selected" : ""}>Alta (texto mais nítido, custa mais)</option></select></div>
+      </div>
+      <div class="field"><label>Arte de referência (opcional)</label>
+        <div class="tpl-ref" id="tp-ref"></div>
+        <input type="file" id="tp-file" accept="image/*" hidden>
+        <span class="hint">A IA segue o estilo desta imagem (cores, layout, tipografia) e troca os textos pelos da vaga. Use uma arte sua.</span>
+      </div>` : ""}
+      <label class="check"><input type="checkbox" id="tp-default" ${tpl.is_default ? "checked" : ""}> Usar como padrão (já vem selecionado no editor)</label>
+    </div>
+    <div class="modal-foot"><button class="btn secondary" data-close>Cancelar</button><button class="btn" id="tp-save">${icon("check")}Salvar modelo</button></div>`);
+  const f = (sel) => $(sel, m.el);
+  const ta = f("#tp-prompt");
+  $$("[data-example]", m.el).forEach((b) => (b.onclick = async () => {
+    const [label, text] = TPL_EXAMPLES[type][Number(b.dataset.example)];
+    if (ta.value.trim() && !(await confirmDialog({ title: "Usar exemplo", message: `O prompt atual será substituído pelo exemplo "${label}".`, confirm: "Substituir" }))) return;
+    ta.value = text;
+    if (!f("#tp-name").value.trim()) f("#tp-name").value = label;
+    ta.focus();
+  }));
+  $$("[data-field]", m.el).forEach((b) => (b.onclick = () => {
+    const token = `{${b.dataset.field}}`;
+    const start = ta.selectionStart ?? ta.value.length;
+    ta.value = ta.value.slice(0, start) + token + ta.value.slice(ta.selectionEnd ?? start);
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = start + token.length;
+  }));
+  function drawRef() {
+    const box = f("#tp-ref");
+    if (!box) return;
+    box.innerHTML = reference
+      ? `<img src="${imgUrl(reference)}" alt="Arte de referência"><div class="row" style="gap:6px"><button type="button" class="btn secondary sm" id="tp-pick">${icon("upload")}Trocar</button><button type="button" class="btn ghost sm" id="tp-rm">${icon("trash")}Remover</button></div>`
+      : `<button type="button" class="btn secondary sm" id="tp-pick">${icon("upload")}Enviar arte de referência</button>`;
+    f("#tp-pick").onclick = () => f("#tp-file").click();
+    f("#tp-rm")?.addEventListener("click", () => { reference = null; drawRef(); });
+  }
+  if (isImage) {
+    drawRef();
+    const syncEngine = () => {
+      const value = $("[name=tp-engine]:checked", m.el)?.value;
+      f("#tp-model-box").hidden = value !== "openrouter";
+      $$(".engine-opt", m.el).forEach((o) => o.classList.toggle("on", $("input", o).checked));
+      const key = engineKey(value);
+      f("#tp-engine-warn")?.remove();
+      if (key && !settings?.[key]?.isSet) {
+        f("#tp-model-box").insertAdjacentHTML("beforebegin", `<div class="small" id="tp-engine-warn" style="color:var(--warn);margin:-6px 0 12px">Configure a chave da ${TPL_ENGINES[value].short} em Configurações para gerar com este modelo.</div>`);
+      }
+    };
+    $$("[name=tp-engine]", m.el).forEach((r) => (r.onchange = syncEngine));
+    syncEngine();
+    f("#tp-file").onchange = async (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      const form = new FormData();
+      form.append("image", file);
+      try {
+        reference = (await api("/uploads", { method: "POST", form })).image;
+        drawRef();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    };
+  }
+  f("#tp-save").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const body = { type, name: f("#tp-name").value, kind: f("#tp-kind").value, prompt: ta.value, is_default: f("#tp-default").checked };
+      if (isImage) {
+        const engineValue = $("[name=tp-engine]:checked", m.el).value;
+        Object.assign(body, { engine: engineValue, model: engineValue === "openrouter" ? f("#tp-model").value.trim() : null, size: f("#tp-size").value, quality: f("#tp-quality").value, reference_image: reference });
+      }
+      await api(tpl.id ? `/templates/${tpl.id}` : "/templates", { method: tpl.id ? "PUT" : "POST", body });
+      toast("Modelo salvo.", "success");
+      m.close(true);
+      onSaved?.();
+    });
+  setTimeout(() => f("#tp-name").focus(), 30);
+}
+
 async function renderCosts(view) {
   view.innerHTML = `<div class="muted">Carregando…</div>`;
   const [c, s] = await Promise.all([api(`/costs?days=${costState.days}`), loadSettings(true)]);
@@ -2584,7 +2851,7 @@ async function renderCosts(view) {
       <section class="card"><div class="card-pad" style="padding-bottom:6px"><h2 style="font-size:16px">Por tipo de uso</h2></div>
         ${table(c.byOperation, "Uso", (r) => esc(r.label))}</section>
       <section class="card"><div class="card-pad" style="padding-bottom:6px"><h2 style="font-size:16px">Por modelo</h2></div>
-        ${table(c.byModel, "Modelo", (r) => `<span class="nowrap">${esc(r.model)}</span><span class="sub">${r.provider === "anthropic" ? "Anthropic" : "OpenAI"}</span>`)}
+        ${table(c.byModel, "Modelo", (r) => `<span class="nowrap">${esc(r.model)}</span><span class="sub">${{ anthropic: "Anthropic", openai: "OpenAI", openrouter: "OpenRouter" }[r.provider] || esc(r.provider)}</span>`)}
         ${c.byAdmin.length ? `<div class="card-pad small muted" style="border-top:1px solid var(--border)">Por administrador: ${c.byAdmin.map((a) => `${esc(a.name)} ${fmtUsd(a.cost)}`).join(" · ")}</div>` : ""}</section>
     </div>
 

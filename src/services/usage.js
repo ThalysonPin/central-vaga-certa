@@ -30,7 +30,7 @@ export const PRICES = {
 };
 
 // Estimativa usada só se a OpenAI não informar o uso (custo médio por imagem).
-const OPENAI_FALLBACK_USD = { image: 0.063, enhance: 0.25 };
+const OPENAI_FALLBACK_USD = { image: 0.063, image_template: 0.063, enhance: 0.25 };
 
 function priceFor(provider, model) {
   const table = PRICES[provider] || {};
@@ -87,6 +87,13 @@ export function recordAnthropicUsage(response, { operation, adminId = null, outc
   }
 }
 
+/** Registra o uso de uma imagem gerada pela OpenRouter (ela informa o custo em USD em usage.cost). */
+export function recordOpenRouterUsage(data, { operation, model, adminId = null } = {}) {
+  const usage = data?.usage || {};
+  const cost = typeof usage.cost === "number" ? usage.cost : null;
+  save({ provider: "openrouter", model, operation, input: usage.prompt_tokens || 0, output: usage.completion_tokens || 0, cost, adminId });
+}
+
 /** Registra o uso de uma chamada à API de imagens da OpenAI. */
 export function recordOpenAIUsage(data, { operation, model = "gpt-image-1", adminId = null } = {}) {
   const usage = data?.usage;
@@ -109,5 +116,8 @@ export const OPERATION_LABEL = {
   card: "Arte de vaga (conteúdo)",
   card_post: "Arte de post (conteúdo)",
   image: "Ilustração (OpenAI)",
+  image_template: "Imagem por modelo (OpenAI)",
+  image_openrouter: "Imagem por modelo (OpenRouter)",
+  image_svg: "Arte SVG por modelo (Claude)",
   enhance: "Restauração de imagem (OpenAI)",
 };
