@@ -40,6 +40,7 @@ const ICONS = {
   bag: '<path d="M5 7h14l-1 13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>',
   tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13v1M15 13v1M9.5 17h5M2 13v2M22 13v2"/><circle cx="12" cy="3.5" r="1"/>',
   link: '<path d="M10 14a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/>',
 };
 const icon = (name) =>
@@ -358,6 +359,7 @@ const state = { admin: null, settings: null };
 const ROUTES = {
   painel: { title: "Painel", icon: "home", render: renderDashboard },
   vagas: { title: "Biblioteca de vagas", icon: "library", render: (view) => renderLibrary(view, "job") },
+  mascote: { title: "Vagas do Mascote", icon: "bot", render: (view) => renderLibrary(view, "job", { origin: "mascote" }) },
   posts: { title: "Outros posts", icon: "megaphone", render: (view) => renderLibrary(view, "post") },
   modelos: { title: "Modelos de IA", icon: "sparkles", render: renderTemplates },
   achadinhos: { title: "Achadinhos", icon: "bag", render: renderOffers },
@@ -431,7 +433,7 @@ function renderShell() {
         <a class="logo" href="#/painel">${LOGO}<div><strong>Central Vaga Certa</strong><span>Vagas no WhatsApp</span></div></a>
         <nav class="nav">
           ${Object.entries(ROUTES)
-            .map(([k, r]) => `<a href="#/${k}" class="${k === route ? "active" : ""}">${icon(r.icon)}<span>${esc(r.title)}</span>${k === "vagas" ? '<span class="nav-badge hidden" id="review-badge" title="Vagas aguardando revisão"></span>' : ""}</a>`)
+            .map(([k, r]) => `<a href="#/${k}" class="${k === route ? "active" : ""}">${icon(r.icon)}<span>${esc(r.title)}</span>${k === "vagas" ? '<span class="nav-badge hidden" id="review-badge" title="Vagas aguardando revisão"></span>' : k === "mascote" ? '<span class="nav-badge hidden" id="mascote-badge" title="Vagas do Mascote aguardando revisão"></span>' : ""}</a>`)
             .join("")}
         </nav>
         <div class="sidebar-foot">
@@ -482,15 +484,18 @@ async function refreshStatus() {
   }
 }
 
-async function refreshReviewBadge() {
+async function refreshReviewBadge(origin = "") {
+  const setBadge = (id, n) => {
+    const badge = $(id);
+    if (!badge) return;
+    badge.textContent = n;
+    badge.classList.toggle("hidden", !n);
+  };
   try {
-    const counts = await api("/jobs/counts");
-    const badge = $("#review-badge");
-    if (badge) {
-      badge.textContent = counts.review;
-      badge.classList.toggle("hidden", !counts.review);
-    }
-    return counts;
+    const [counts, mascote] = await Promise.all([api("/jobs/counts"), api("/jobs/counts?origin=mascote")]);
+    setBadge("#review-badge", counts.review);
+    setBadge("#mascote-badge", mascote.review);
+    return origin === "mascote" ? mascote : counts;
   } catch {
     return null;
   }
@@ -518,6 +523,7 @@ async function renderDashboard(view) {
       <a class="card mini" href="#/custos">${icon("coins")}<span><strong>${fmtUsd(stats.aiCostMonth)}</strong> de IA neste mês</span></a>
     </div>
     ${stats.review ? `<div class="card card-pad review-callout" style="margin-bottom:20px"><div class="row"><span>${icon("instagram")}</span><div style="flex:1"><strong>${stats.review} vaga(s) do Instagram aguardando revisão.</strong> Revise e aprove antes de publicar.</div><a class="btn sm" href="#/vagas" data-tab-review>Revisar agora</a></div></div>` : ""}
+    ${stats.mascoteReview ? `<div class="card card-pad review-callout" style="margin-bottom:20px"><div class="row"><span>${icon("bot")}</span><div style="flex:1"><strong>${stats.mascoteReview} vaga(s) do Mascote aguardando revisão.</strong> Revise, edite e publique ou agende.</div><a class="btn sm" href="#/mascote" data-mascote-review>Revisar agora</a></div></div>` : ""}
     ${stats.failedWeek ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fecaca;background:var(--danger-50)"><strong style="color:var(--danger)">${stats.failedWeek} publicação(ões) com falha</strong> nos últimos 7 dias. <a href="#/historico">Ver histórico</a></div>` : ""}
     ${!stats.groups ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Nenhum grupo ativo.</strong> Configure a Evolution API e ative os grupos onde as vagas serão publicadas. <a href="#/grupos">Ir para grupos</a></div>` : ""}
     <div class="grid-2" style="align-items:start;gap:20px">
@@ -545,12 +551,13 @@ async function renderDashboard(view) {
     </div>`;
   $$("[data-publish]", view).forEach((b) => (b.onclick = () => openPublish({ jobId: Number(b.dataset.publish) })));
   $("[data-tab-review]", view)?.addEventListener("click", () => (libraryState.tab = "review"));
+  $("[data-mascote-review]", view)?.addEventListener("click", () => (libraryStates.mascote.tab = "review"));
 }
 
 // ------------------------------------------------------------------ biblioteca
 const savedSort = (() => { try { return localStorage.getItem("cvc_sort") || "updated"; } catch { return "updated"; } })();
 // Estado separado para a biblioteca de vagas e para a de outros posts
-const libraryStates = { job: { tab: null, q: "", sort: savedSort, tag: "" }, post: { tab: null, q: "", sort: savedSort }, offer: { tab: null, q: "", sort: savedSort } };
+const libraryStates = { job: { tab: null, q: "", sort: savedSort, tag: "" }, mascote: { tab: null, q: "", sort: savedSort, tag: "" }, post: { tab: null, q: "", sort: savedSort }, offer: { tab: null, q: "", sort: savedSort } };
 const libraryState = libraryStates.job;
 const SORT_OPTIONS = [
   ["updated", "Última atualização"],
@@ -559,13 +566,14 @@ const SORT_OPTIONS = [
   ["created", "Mais recentes (cadastro)"],
 ];
 
-async function renderLibrary(view, kind = "job") {
+async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
+  const isMascote = origin === "mascote"; // Vagas do Mascote: mesma biblioteca, só as vagas captadas pelo n8n
   const isPost = kind !== "job"; // posts e ofertas: sem revisão, sem empresa/local
   const isOffer = kind === "offer";
-  const libraryState = libraryStates[kind];
+  const libraryState = libraryStates[origin || kind];
   const counts = isPost
     ? await api(`/jobs/counts?kind=${kind}`).catch(() => ({ review: 0, active: 0, archived: 0 }))
-    : (await refreshReviewBadge()) || { review: 0, active: 0, archived: 0 };
+    : (await refreshReviewBadge(origin)) || { review: 0, active: 0, archived: 0 };
   if (isPost) refreshReviewBadge();
   if (!libraryState.tab || (isPost && libraryState.tab === "review")) libraryState.tab = !isPost && counts.review ? "review" : "active";
   const tab = (key, label) =>
@@ -582,9 +590,12 @@ async function renderLibrary(view, kind = "job") {
         <select id="sort">${SORT_OPTIONS.map(([v, l]) => `<option value="${v}" ${libraryState.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       </label>
     </div>
+    ${isMascote ? `<div class="row mascote-intro"><p class="muted small" style="margin:0;flex:1">Vagas que o Mascote (workflow do n8n) captou no Facebook e em outras fontes. Revise, edite e publique ou agende, como na biblioteca. Cada vaga chega com a tag da cidade.</p>
+      <button class="btn secondary sm" id="mascote-conn">${icon("link")}Conexão com o n8n</button></div>` : ""}
     ${isPost && !isOffer ? `<p class="muted small" style="margin:-6px 0 16px">Avisos, dicas, divulgações e tudo o que não é vaga. Publique nos grupos do WhatsApp e no Instagram, na hora ou agendado.</p>` : ""}
     ${kind === "job" ? `<div class="tag-filter lib" id="lib-tags" hidden></div>` : ""}
     <div id="jobs"><div class="muted">Carregando…</div></div>`;
+  $("#mascote-conn", view)?.addEventListener("click", () => openMascoteConnection());
   $("#sort", view).onchange = (e) => {
     libraryState.sort = e.target.value;
     try { localStorage.setItem("cvc_sort", libraryState.sort); } catch { /* ignorado */ }
@@ -593,7 +604,7 @@ async function renderLibrary(view, kind = "job") {
   $$("[data-tab]", view).forEach(
     (b) => (b.onclick = () => {
       libraryState.tab = b.dataset.tab;
-      renderLibrary(view, kind);
+      renderLibrary(view, kind, { origin });
     })
   );
   let t;
@@ -609,7 +620,7 @@ async function renderLibrary(view, kind = "job") {
   async function loadTagFilter() {
     const bar = $("#lib-tags", view);
     if (!bar) return;
-    const { tags, untagged } = await api(`/jobs/tag-counts?${new URLSearchParams({ status: libraryState.tab, kind })}`);
+    const { tags, untagged } = await api(`/jobs/tag-counts?${new URLSearchParams({ status: libraryState.tab, kind, origin })}`);
     if (!tags.length) {
       libraryState.tag = "";
       bar.hidden = true;
@@ -622,7 +633,7 @@ async function renderLibrary(view, kind = "job") {
       ${chip("", "Todas", null)}
       ${tags.map((t) => chip(String(t.id), esc(t.name), t.n)).join("")}
       ${chip("none", "Sem tag", untagged)}
-      <a class="link-btn small" href="#/instagram" style="margin-left:4px">Gerenciar tags dos perfis</a>`;
+      ${isMascote ? "" : `<a class="link-btn small" href="#/instagram" style="margin-left:4px">Gerenciar tags dos perfis</a>`}`;
     bar.hidden = false;
     $$("[data-ltag]", bar).forEach((b) => (b.onclick = () => {
       libraryState.tag = b.dataset.ltag;
@@ -632,20 +643,28 @@ async function renderLibrary(view, kind = "job") {
   }
 
   async function loadJobs() {
-    const params = new URLSearchParams({ status: libraryState.tab, q: libraryState.q, sort: libraryState.sort, kind });
+    const params = new URLSearchParams({ status: libraryState.tab, q: libraryState.q, sort: libraryState.sort, kind, origin });
     if (kind === "job" && libraryState.tag) params.set("tag", libraryState.tag);
     const jobs = await api(`/jobs?${params}`);
     const box = $("#jobs", view);
     if (!box) return;
     if (!jobs.length && libraryState.tag) {
       box.innerHTML = `<div class="card empty">${icon("tag")}<h3>Nenhuma vaga com esta tag</h3>
-        <p>Nesta aba não há vagas dos perfis com a tag escolhida${libraryState.q ? " que combinem com a busca" : ""}.</p>
+        <p>Nesta aba não há vagas com a tag escolhida${libraryState.q ? " que combinem com a busca" : ""}.</p>
         <button class="btn secondary" id="clear-tag">Ver todas as vagas</button></div>`;
       $("#clear-tag", box).onclick = () => {
         libraryState.tag = "";
         $$("[data-ltag]", view).forEach((x) => x.classList.toggle("on", x.dataset.ltag === ""));
         loadJobs();
       };
+      return;
+    }
+    if (!jobs.length && isMascote) {
+      const review = libraryState.tab === "review";
+      box.innerHTML = `<div class="card empty">${icon(review ? "checkCircle" : "bot")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : review ? "Nada para revisar" : libraryState.tab === "archived" ? "Nenhuma vaga arquivada" : "Nenhuma vaga aprovada ainda"}</h3>
+        <p>${review ? "Quando o Mascote captar vagas, elas aparecem aqui para você revisar antes de publicar." : "Aprove as vagas da aba Para revisar para publicá-las."}</p>
+        ${review ? `<button class="btn secondary" id="empty-conn">${icon("link")}Conexão com o n8n</button>` : ""}</div>`;
+      $("#empty-conn", box)?.addEventListener("click", () => openMascoteConnection());
       return;
     }
     if (!jobs.length && libraryState.tab === "review") {
@@ -685,7 +704,7 @@ async function renderLibrary(view, kind = "job") {
       } catch (err) {
         toast(err.message, "error");
       }
-      if (changed) renderLibrary(view, kind);
+      if (changed) renderLibrary(view, kind, { origin });
       else {
         sel.value = previous;
         sel.disabled = false;
@@ -702,17 +721,17 @@ async function renderLibrary(view, kind = "job") {
         const r = await api(`/jobs/${id}/approve`, { method: "POST" });
         toast("Vaga aprovada e disponível para publicar.", "success");
         autoToast(r.auto);
-        renderLibrary(view, kind);
+        renderLibrary(view, kind, { origin });
       });
     }
     if (action === "discard") {
       return withBusy(btn, async () => {
-        if (await setJobStatus(id, "archived")) renderLibrary(view, kind);
+        if (await setJobStatus(id, "archived")) renderLibrary(view, kind, { origin });
       });
     }
     if (action === "archive" || action === "unarchive") {
       await withBusy(btn, async () => {
-        if (await setJobStatus(id, action === "archive" ? "archived" : "active")) renderLibrary(view, kind);
+        if (await setJobStatus(id, action === "archive" ? "archived" : "active")) renderLibrary(view, kind, { origin });
       });
     }
     if (action === "delete") {
@@ -746,6 +765,8 @@ function jobCard(j) {
   if (j.duplicate_of && review) badges.unshift(`<span class="badge danger" title="Imagem muito parecida com: ${esc(j.duplicate_title || "vaga removida")}">Possível duplicata de #${j.duplicate_of}</span>`);
   const source = j.source === "instagram"
     ? `<a class="source-tag" href="${esc(j.source_url || `https://instagram.com/${j.source_username}`)}" target="_blank" rel="noopener" title="Ver publicação original">${icon("instagram")}@${esc(j.source_username)}${j.source_posted_at ? ` · ${esc(fmtDate(j.source_posted_at))}` : ""}</a>`
+    : j.source === "mascote"
+    ? mascoteSourceTag(j)
     : "";
   return `
     <article class="card job">
@@ -754,7 +775,7 @@ function jobCard(j) {
       </div>
       <div class="job-body">
         ${source}
-        ${j.source_tags?.length ? `<div class="src-tags">${j.source_tags.map((t) => tagChip(t)).join("")}</div>` : ""}
+        ${(j.tags || j.source_tags)?.length ? `<div class="src-tags">${(j.tags || j.source_tags).map((t) => tagChip(t)).join("")}</div>` : ""}
         <h3>${esc(j.title)}</h3>
         ${isOffer ? offerSummary(j.offer) : isPost ? "" : `<div class="job-meta">${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa/local não informados")}</div>`}
         <div class="job-badges">${badges.join("")}</div>
@@ -779,6 +800,15 @@ function jobCard(j) {
              <button class="btn secondary sm" data-action="archive" data-id="${j.id}" title="Arquivar">${icon("archive")}</button>`}
       </div>
     </article>`;
+}
+
+/** Linha de origem das vagas do Mascote: fonte, origem e data da publicação original. */
+function mascoteSourceTag(j) {
+  const label = [j.source_name || "Mascote", j.source_origin].filter(Boolean).join(" · ");
+  const inner = `${icon("bot")}<span class="src-label">${esc(label)}</span>${j.source_posted_at ? `<span class="src-date"> · ${esc(fmtDate(j.source_posted_at))}</span>` : ""}`;
+  return j.source_url
+    ? `<a class="source-tag mascote" href="${esc(j.source_url)}" target="_blank" rel="noopener" title="Ver publicação original: ${esc(label)}">${inner}</a>`
+    : `<span class="source-tag mascote" title="${esc(label)}">${inner}</span>`;
 }
 
 /** Preço, desconto e comissão no card da oferta. */
@@ -841,6 +871,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
         ${isReview ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}</div>
         ${job.source_url ? `<a class="btn secondary sm" href="${esc(job.source_url)}" target="_blank" rel="noopener">${icon("external")}Ver original</a>` : ""}
       </div>` : ""}
+      ${job.source === "mascote" ? mascoteBanner(job, isReview) : ""}
       ${isReview && job.duplicate_of ? `<div class="dup-banner">A imagem é muito parecida com a vaga <strong>#${job.duplicate_of}${job.duplicate_title ? ` — ${esc(job.duplicate_title)}` : ""}</strong>. Se for a mesma vaga, clique em <strong>Descartar</strong>. ${job.duplicate_title ? `<button type="button" class="link-btn" id="open-dup">Abrir a outra vaga</button>` : ""}</div>` : ""}
       <div class="editor">
         <div>
@@ -893,7 +924,10 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
           <div class="grid-2">
             <div class="field"><label for="company">Empresa</label><input id="company" type="text" value="${esc(draft.company || "")}"></div>
             <div class="field"><label for="location">Local</label><input id="location" type="text" value="${esc(draft.location || "")}" placeholder="Cidade - UF ou Remoto"></div>
-          </div>`}
+          </div>
+          <div class="field"><label for="job-tags">Tags</label>
+            <input id="job-tags" type="text" value="${esc((job.job_tags || []).map((t) => t.name).join(", "))}" placeholder="Ex.: Dourados/MS, Indústria">
+            <span class="hint">Separe por vírgula. Servem para filtrar a biblioteca.${job.source_tags?.length ? ` Herdadas do perfil do Instagram: ${job.source_tags.map((t) => tagChip(t)).join(" ")}` : ""}</span></div>`}
           <div class="ai-box">
             <div class="row">
               <div style="flex:1;min-width:200px">
@@ -914,7 +948,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
           </div>
           <div class="field">
             <div class="row"><label for="text">Texto da publicação</label><span class="spacer"></span>
-              <button type="button" class="link-btn hidden" id="restore-caption">${icon("undo").replace("<svg", '<svg width="13" height="13" style="vertical-align:-2px"')} Legenda original do Instagram</button>
+              <button type="button" class="link-btn hidden" id="restore-caption">${icon("undo").replace("<svg", '<svg width="13" height="13" style="vertical-align:-2px"')} ${job.source === "mascote" ? "Texto original recebido" : "Legenda original do Instagram"}</button>
               <span class="small muted" id="count"></span></div>
             <textarea id="text" rows="12" placeholder="${isOffer ? "Texto da oferta com o preço e o link de afiliado." : isPost ? "Escreva o post, ou descreva o assunto acima e clique em Gerar texto." : "Cole aqui o texto da vaga, ou envie a imagem e gere o texto com IA."}">${esc(draft.text)}</textarea>
             <span class="hint">Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~.</span>
@@ -1102,6 +1136,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       title: f("#title").value,
       company: f("#company")?.value || "",
       location: f("#location")?.value || "",
+      ...(f("#job-tags") ? { tags: f("#job-tags").value } : {}),
       text: f("#text").value,
       image: draft.image,
       approve,
@@ -1149,6 +1184,94 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
 
   syncImage();
   setTimeout(() => f("#title").focus(), 50);
+}
+
+// ------------------------------------------------------------------ vagas do mascote
+const MASCOTE_FIELDS = [
+  ["tipo", "Tipo"], ["titulo", "Título"], ["empresa", "Empresa"], ["cidade", "Cidade"], ["fonte", "Fonte"],
+  ["origem", "Origem"], ["data_publicacao", "Publicada em"], ["link_post", "Link do post"], ["imagem", "Imagem"], ["descricao", "Descrição"],
+];
+
+/** Faixa do editor com a origem da vaga captada e todos os dados recebidos do n8n. */
+function mascoteBanner(job, isReview) {
+  const data = job.mascote?.data || {};
+  const keys = [...MASCOTE_FIELDS.map(([k]) => k), ...Object.keys(data).filter((k) => !MASCOTE_FIELDS.some(([f]) => f === k))];
+  const value = (k) => {
+    const v = data[k];
+    if (v == null || v === "") return "";
+    if (typeof v === "object") return `<code>${esc(JSON.stringify(v))}</code>`;
+    const text = String(v);
+    if (/^https?:\/\//i.test(text)) return `<a href="${esc(text)}" target="_blank" rel="noopener">${esc(text.length > 70 ? `${text.slice(0, 70)}…` : text)}</a>`;
+    if (k === "data_publicacao" && !Number.isNaN(Date.parse(text))) return `${esc(fmtDate(text))} <span class="muted">(${esc(text)})</span>`;
+    return esc(text);
+  };
+  const rows = keys.map((k) => [k, value(k)]).filter(([, v]) => v);
+  const label = MASCOTE_FIELDS.reduce((acc, [k, l]) => ({ ...acc, [k]: l }), {});
+  return `<div class="source-banner mascote">
+    ${icon("bot")}<div style="flex:1;min-width:0">Captada pelo Mascote${job.source_name ? ` no <strong>${esc(job.source_name)}</strong>` : ""}${job.source_origin ? ` (${esc(job.source_origin)})` : ""}${job.source_posted_at ? `, publicada em ${esc(fmtDate(job.source_posted_at))}` : ""}.
+      ${isReview ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}
+      ${!job.image && job.source_image_url ? `<div class="small" style="margin-top:4px">A imagem original é um link que não dá para baixar direto. Abra em <strong>Ver imagem</strong>, salve e envie aqui, ou gere uma arte com IA.</div>` : ""}
+      ${rows.length ? `<details class="mascote-data"><summary>Dados recebidos${job.mascote?.received_at ? ` em ${esc(fmtDate(job.mascote.received_at))}` : ""}</summary>
+        <dl>${rows.map(([k, v]) => `<dt>${esc(label[k] || k)}</dt><dd>${v}</dd>`).join("")}</dl></details>` : ""}
+    </div>
+    <div class="banner-actions">
+      ${job.source_url ? `<a class="btn secondary sm" href="${esc(job.source_url)}" target="_blank" rel="noopener">${icon("external")}Ver original</a>` : ""}
+      ${job.source_image_url ? `<a class="btn secondary sm" href="${esc(job.source_image_url)}" target="_blank" rel="noopener">${icon("image")}Ver imagem</a>` : ""}
+    </div>
+  </div>`;
+}
+
+/** Diálogo com o endereço e o token que o workflow do n8n usa para entregar as vagas. */
+async function openMascoteConnection() {
+  const m = openModal(`
+    <div class="modal-head"><h2>Conexão com o n8n</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-body" id="mc-body"><div class="muted">Carregando…</div></div>
+    <div class="modal-foot"><button class="btn secondary" data-close>Fechar</button></div>`, { narrow: true });
+  const body = $("#mc-body", m.el);
+  const statusLabel = { imported: "Importada", duplicate: "Duplicada", already: "Repetida" };
+  async function load() {
+    const info = await api("/mascote/info");
+    body.innerHTML = `
+      <p class="small muted" style="margin-top:0">O workflow <strong>Muse Captador de Vagas</strong> envia cada vaga captada para este endereço. As vagas entram em <strong>Para revisar</strong>, com a tag da cidade.</p>
+      <div class="field"><label>Endereço (POST)</label>
+        <div class="row"><input type="text" readonly value="${esc(info.webhook_url)}" id="mc-url" style="flex:1"><button class="btn secondary sm" id="mc-copy-url">Copiar</button></div></div>
+      <div class="field"><label>Token</label>
+        ${info.token_set
+          ? `<div class="row"><input type="password" readonly value="••••••••••••••••" id="mc-token" style="flex:1"><button class="btn secondary sm" id="mc-show">Mostrar</button><button class="btn secondary sm" id="mc-copy">Copiar</button></div>
+             <span class="hint">No n8n, no nó <strong>Enviar para Central Vaga Certa</strong>, crie uma credencial <strong>Bearer Auth</strong> e cole este token.${info.token_from_env ? " Definido na variável MASCOTE_TOKEN do servidor." : ""}</span>
+             ${info.token_from_env ? "" : `<button class="link-btn small" id="mc-new" style="margin-top:6px">Gerar novo token (o anterior para de funcionar)</button>`}`
+          : `<p class="small" style="margin:0 0 8px">Nenhum token ainda. Gere um para liberar a entrada das vagas.</p><button class="btn sm" id="mc-new">${icon("zap")}Gerar token</button>`}
+      </div>
+      <div class="label" style="margin:16px 0 6px">Últimas vagas recebidas</div>
+      ${info.recent.length
+        ? `<div class="mc-list">${info.recent.map((r) => `<div class="mc-item"><span class="badge ${r.status === "imported" ? "ok" : ""}">${statusLabel[r.status] || esc(r.status)}</span>
+            <span class="mc-title">${esc(r.title || "(sem título)")}</span><span class="small muted">${esc(fmtDate(r.received_at))}</span></div>`).join("")}</div>`
+        : `<div class="small muted">Nenhuma vaga recebida ainda.</div>`}`;
+    const copy = async (text, msg) => {
+      try { await navigator.clipboard.writeText(text); toast(msg, "success"); } catch { toast("Não foi possível copiar. Selecione e copie manualmente.", "error"); }
+    };
+    $("#mc-copy-url", body).onclick = () => copy(info.webhook_url, "Endereço copiado.");
+    const reveal = async () => {
+      const input = $("#mc-token", body);
+      if (input.type === "text") return input.value;
+      const { token } = await api("/mascote/token");
+      input.type = "text";
+      input.value = token;
+      return token;
+    };
+    $("#mc-show", body)?.addEventListener("click", (e) => withBusy(e.currentTarget, reveal));
+    $("#mc-copy", body)?.addEventListener("click", async () => copy(await reveal(), "Token copiado. Cole só na credencial do n8n."));
+    $("#mc-new", body)?.addEventListener("click", async (e) => {
+      if (info.token_set && !(await confirmDialog({ title: "Gerar novo token", message: "O token atual para de funcionar na hora. Depois atualize a credencial no n8n. Continuar?", confirm: "Gerar novo" }))) return;
+      await withBusy(e.currentTarget, async () => {
+        await api("/mascote/token", { method: "POST" });
+        await load();
+        await reveal();
+        toast("Token gerado. Copie e cole na credencial do n8n.", "success");
+      });
+    });
+  }
+  load().catch((err) => (body.innerHTML = `<div class="small" style="color:var(--danger)">${esc(err.message)}</div>`));
 }
 
 // ------------------------------------------------------------------ publicar / editar agendamento

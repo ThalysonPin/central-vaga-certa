@@ -17,7 +17,8 @@ import { renderCard } from "../services/card.js";
 import { getSetting } from "../settings.js";
 import { queueAutoPosts } from "../automation.js";
 import { attachOffers } from "../offers.js";
-import { jobTagFilter, attachSourceTags } from "../tags.js";
+import { jobTagFilter, attachTags, tagCounts, setJobTags } from "../tags.js";
+import { mascotePayload } from "../mascote.js";
 
 const router = Router();
 const upload = multer({
@@ -36,6 +37,8 @@ const JOB_LIST_SQL = `
 
 const KINDS = ["job", "post", "offer"];
 const kindOf = (value) => (KINDS.includes(value) ? value : "job");
+// Vagas do Mascote têm tela própria: a biblioteca mostra as outras, "origin=mascote" só elas.
+const originSql = (origin) => (origin === "mascote" ? "j.source = 'mascote'" : "j.source != 'mascote'");
 
 function jobPayload(body, kind = "job") {
   const title = String(body.title || "").trim();
@@ -187,7 +190,9 @@ function changeStatus(job, status, cancelSchedules, { queue = true } = {}) {
 }
 
 router.get("/jobs/counts", (req, res) => {
-  const rows = db.prepare("SELECT status, COUNT(*) AS n FROM jobs WHERE kind = ? GROUP BY status").all(kindOf(req.query.kind));
+  const rows = db
+    .prepare(`SELECT status, COUNT(*) AS n FROM jobs j WHERE kind = ? AND ${originSql(req.query.origin)} GROUP BY status`)
+    .all(kindOf(req.query.kind));
   const out = { review: 0, active: 0, archived: 0 };
   for (const r of rows) out[r.status] = r.n;
   res.json(out);
@@ -197,7 +202,7 @@ router.get("/jobs", (req, res) => {
   const status = STATUSES.includes(req.query.status) ? req.query.status : "active";
   const q = String(req.query.q || "").trim();
   const params = [status, kindOf(req.query.kind)];
-  let where = "WHERE j.status = ? AND j.kind = ?";
+  let where = `WHERE j.status = ? AND j.kind = ? AND ${originSql(req.query.origin)}`;
   if (q) {
     where += " AND (j.title LIKE ? OR j.company LIKE ? OR j.location LIKE ? OR j.text LIKE ?)";
     const like = `%${q}%`;
@@ -209,25 +214,24 @@ router.get("/jobs", (req, res) => {
     params.push(...tag.params);
   }
   const order = SORTS[req.query.sort] || SORTS.updated;
-  res.json(attachSourceTags(attachOffers(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY ${order}`).all(...params))));
+  res.json(attachTags(attachOffers(db.prepare(`${JOB_LIST_SQL} ${where} ORDER BY ${order}`).all(...params))));
 });
 
-// Quantas vagas de cada tag (pelo perfil de origem) existem no status atual — para o filtro da biblioteca
+// Quantas vagas de cada tag (da vaga ou do perfil de origem) existem no status atual — para o filtro.
+// Aparecem as tags usadas em alguma vaga deste recorte (qualquer status) e, na biblioteca, as dos perfis.
 router.get("/jobs/tag-counts", (req, res) => {
   const status = STATUSES.includes(req.query.status) ? req.query.status : "active";
   const kind = kindOf(req.query.kind);
-  const tags = db
-    .prepare(
-      `SELECT t.id, t.name, COUNT(DISTINCT j.id) AS n FROM tags t
-       JOIN ig_source_tags st ON st.tag_id = t.id
-       JOIN ig_sources s ON s.id = st.source_id
-       LEFT JOIN jobs j ON j.source_username = s.username COLLATE NOCASE AND j.status = ? AND j.kind = ?
-       GROUP BY t.id ORDER BY t.name COLLATE NOCASE`
-    )
-    .all(status, kind);
+  const origin = originSql(req.query.origin);
+  const current = tagCounts(`j.status = ? AND j.kind = ? AND ${origin}`, [status, kind]);
+  const anyStatus = new Map(tagCounts(`j.kind = ? AND ${origin}`, [kind]).map((t) => [t.id, t.n]));
+  const fromSources = new Set(
+    req.query.origin === "mascote" ? [] : db.prepare("SELECT DISTINCT tag_id FROM ig_source_tags").all().map((r) => r.tag_id)
+  );
+  const tags = current.filter((t) => anyStatus.get(t.id) || fromSources.has(t.id));
   const none = jobTagFilter("none");
   const untagged = db
-    .prepare(`SELECT COUNT(*) AS n FROM jobs j WHERE j.status = ? AND j.kind = ? AND ${none.sql}`)
+    .prepare(`SELECT COUNT(*) AS n FROM jobs j WHERE j.status = ? AND j.kind = ? AND ${origin} AND ${none.sql}`)
     .get(status, kind).n;
   res.json({ tags, untagged });
 });
@@ -242,7 +246,8 @@ router.get("/jobs/:id", (req, res) => {
        FROM posts p WHERE p.job_id = ? ORDER BY (p.status = 'scheduled') DESC, p.scheduled_at DESC LIMIT 20`
     )
     .all(job.id);
-  res.json(attachSourceTags(attachOffers([job]))[0]);
+  if (job.source === "mascote") job.mascote = mascotePayload(job.id);
+  res.json(attachTags(attachOffers([job]))[0]);
 });
 
 router.post("/jobs", async (req, res) => {
@@ -258,6 +263,7 @@ router.post("/jobs", async (req, res) => {
        VALUES (@title, @company, @location, @text, @image, @created_by, @image_hash, @text_hash, @kind)`
     )
     .run({ ...data, ...hashes, created_by: req.admin.id, kind });
+  if (kind === "job" && req.body?.tags != null) setJobTags(info.lastInsertRowid, req.body.tags);
   const auto = queueAutoPosts(info.lastInsertRowid);
   res.status(201).json({ ...db.prepare("SELECT * FROM jobs WHERE id = ?").get(info.lastInsertRowid), duplicate, auto });
 });
@@ -279,6 +285,7 @@ router.put("/jobs/:id", async (req, res) => {
     `UPDATE jobs SET title=@title, company=@company, location=@location, text=@text, image=@image,
        image_hash=@image_hash, text_hash=@text_hash, updated_at=@now WHERE id=@id`
   ).run({ ...data, ...hashes, now: nowIso(), id: current.id });
+  if (current.kind === "job" && req.body?.tags != null) setJobTags(current.id, req.body.tags);
   if (current.image && current.image !== data.image) deleteImageIfUnused(db, current.image);
   // Aprovada agora: entra na fila automática do Instagram já com o conteúdo salvo.
   const auto = wanted === "active" && current.status !== "active" ? queueAutoPosts(current.id) : [];

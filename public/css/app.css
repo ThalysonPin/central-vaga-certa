@@ -472,3 +472,22 @@ button.tag-chip { cursor: pointer; }
 .engine-opt small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
 #tp-model-box[hidden] { display: none; }
 @media (max-width: 720px) { .engine-opts { grid-template-columns: 1fr; } }
+
+/* Vagas do Mascote (captadas pelo n8n) */
+.mascote-intro { gap: 12px; margin: -6px 0 16px; align-items: center; }
+.source-tag.mascote { color: #6d28d9; max-width: 100%; min-width: 0; }
+.source-tag.mascote .src-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.source-tag.mascote .src-date { white-space: nowrap; flex: none; }
+.source-tag.mascote svg { flex: none; }
+.source-banner.mascote { background: linear-gradient(135deg, #f5f3ff, #eef2ff); border-color: #ddd6fe; align-items: flex-start; }
+.source-banner.mascote > svg { color: #6d28d9; }
+.source-banner .banner-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.mascote-data { margin-top: 8px; font-size: 13px; }
+.mascote-data summary { cursor: pointer; font-weight: 600; color: #5b21b6; }
+.mascote-data dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; padding: 10px 12px; background: rgba(255,255,255,.7); border-radius: 10px; border: 1px solid #ede9fe; }
+.mascote-data dt { font-weight: 600; color: var(--muted); }
+.mascote-data dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mc-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+.mc-item { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; }
+.mc-item .mc-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .mascote-data dl { grid-template-columns: 1fr; } .mascote-data dt { margin-top: 4px; } }

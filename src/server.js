@@ -16,6 +16,7 @@ import instagramRoutes from "./routes/instagram.js";
 import costRoutes from "./routes/costs.js";
 import offerRoutes from "./routes/offers.js";
 import templateRoutes from "./routes/templates.js";
+import mascoteRoutes, { inbound as mascoteInbound } from "./routes/mascote.js";
 import { startImporter } from "./importer.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
@@ -42,7 +43,9 @@ function rememberPublicUrl(req, res, next) {
   next();
 }
 
-app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes, offerRoutes, templateRoutes);
+// Entrada das vagas captadas pelo n8n (sem login; protegida pelo token do Mascote)
+app.use("/api", mascoteInbound);
+app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes, offerRoutes, templateRoutes, mascoteRoutes);
 
 // Mídias preparadas para o Instagram: públicas (a Meta não faz login), com nomes aleatórios
 // impossíveis de adivinhar e apagadas depois de 3 dias.

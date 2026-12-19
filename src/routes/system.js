@@ -140,7 +140,8 @@ router.get("/dashboard", (req, res) => {
   res.json({
     jobs: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active' AND kind = 'job'"),
     posts: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active' AND kind = 'post'"),
-    review: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review'"),
+    review: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review' AND source != 'mascote'"),
+    mascoteReview: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review' AND source = 'mascote'"),
     igAccounts: one("SELECT COUNT(*) AS n FROM ig_accounts WHERE enabled = 1"),
     igSentWeek: one(
       "SELECT COUNT(*) AS n FROM post_targets WHERE channel = 'instagram' AND status = 'sent' AND sent_at >= ?",

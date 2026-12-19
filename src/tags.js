@@ -40,7 +40,8 @@ export function listTags() {
   return db
     .prepare(
       `SELECT t.id, t.name,
-         (SELECT COUNT(*) FROM ig_source_tags st WHERE st.tag_id = t.id) AS sources
+         (SELECT COUNT(*) FROM ig_source_tags st WHERE st.tag_id = t.id) AS sources,
+         (SELECT COUNT(*) FROM job_tags jt WHERE jt.tag_id = t.id) AS jobs
        FROM tags t ORDER BY t.name COLLATE NOCASE`
     )
     .all();
@@ -80,27 +81,51 @@ export const bulkSourceTags = db.transaction((sourceIds, addNames, removeNames) 
   removeUnusedTags();
 });
 
-/** Tags que não estão em nenhum perfil somem da lista (e do filtro da biblioteca). */
+/** Tags que não estão em nenhum perfil nem em nenhuma vaga somem da lista (e do filtro da biblioteca). */
 export function removeUnusedTags() {
-  db.prepare("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM ig_source_tags)").run();
+  db.prepare(
+    "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM ig_source_tags) AND id NOT IN (SELECT tag_id FROM job_tags)"
+  ).run();
 }
 
-/** Condição SQL para filtrar vagas (alias j) pela tag do perfil de origem. */
+/** Substitui as tags próprias de uma vaga (as herdadas do perfil do Instagram não mudam). */
+export const setJobTags = db.transaction((jobId, names) => {
+  db.prepare("DELETE FROM job_tags WHERE job_id = ?").run(jobId);
+  addJobTags(jobId, names);
+  removeUnusedTags();
+});
+
+/** Acrescenta tags a uma vaga, sem tirar as que ela já tem. */
+export function addJobTags(jobId, names) {
+  const add = db.prepare("INSERT OR IGNORE INTO job_tags (job_id, tag_id) VALUES (?, ?)");
+  for (const name of parseTagNames(names)) add.run(jobId, ensureTag(name));
+}
+
+// Uma vaga "tem" a tag quando ela foi posta na própria vaga ou no perfil do Instagram de origem.
+const JOB_HAS_TAG = `(EXISTS (SELECT 1 FROM job_tags jt WHERE jt.job_id = j.id AND jt.tag_id = ?)
+  OR EXISTS (SELECT 1 FROM ig_sources s JOIN ig_source_tags st ON st.source_id = s.id
+             WHERE s.username = j.source_username COLLATE NOCASE AND st.tag_id = ?))`;
+const JOB_HAS_ANY_TAG = `(EXISTS (SELECT 1 FROM job_tags jt WHERE jt.job_id = j.id)
+  OR EXISTS (SELECT 1 FROM ig_sources s JOIN ig_source_tags st ON st.source_id = s.id
+             WHERE s.username = j.source_username COLLATE NOCASE))`;
+
+/** Condição SQL para filtrar vagas (alias j) pela tag da vaga ou do perfil de origem. */
 export function jobTagFilter(tag) {
-  if (tag === "none") {
-    return {
-      sql: `NOT EXISTS (SELECT 1 FROM ig_sources s JOIN ig_source_tags st ON st.source_id = s.id
-              WHERE s.username = j.source_username COLLATE NOCASE)`,
-      params: [],
-    };
-  }
+  if (tag === "none") return { sql: `NOT ${JOB_HAS_ANY_TAG}`, params: [] };
   const id = Number(tag);
   if (!Number.isInteger(id) || id <= 0) return null;
-  return {
-    sql: `EXISTS (SELECT 1 FROM ig_sources s JOIN ig_source_tags st ON st.source_id = s.id
-            WHERE s.username = j.source_username COLLATE NOCASE AND st.tag_id = ?)`,
-    params: [id],
-  };
+  return { sql: JOB_HAS_TAG, params: [id, id] };
+}
+
+/** Quantas vagas de cada tag existem no recorte (where usa o alias j e só parâmetros posicionais). */
+export function tagCounts(where, params) {
+  return db
+    .prepare(
+      `SELECT t.id, t.name,
+         (SELECT COUNT(*) FROM jobs j WHERE ${where} AND ${JOB_HAS_TAG.replaceAll("?", "t.id")}) AS n
+       FROM tags t ORDER BY t.name COLLATE NOCASE`
+    )
+    .all(...params);
 }
 
 /** Acrescenta source_tags às vagas importadas do Instagram. */
@@ -121,5 +146,30 @@ export function attachSourceTags(jobs) {
   const map = {};
   for (const r of rows) (map[r.username] ||= []).push({ id: r.id, name: r.name });
   for (const j of jobs) j.source_tags = (j.source_username && map[j.source_username.toLowerCase()]) || [];
+  return jobs;
+}
+
+/**
+ * Acrescenta às vagas: source_tags (herdadas do perfil), job_tags (da própria vaga) e
+ * tags (as duas juntas, sem repetir) — usada para mostrar os chips nos cards.
+ */
+export function attachTags(jobs) {
+  attachSourceTags(jobs);
+  const ids = jobs.map((j) => j.id).filter(Boolean);
+  const map = {};
+  if (ids.length) {
+    const rows = db
+      .prepare(
+        `SELECT jt.job_id, t.id, t.name FROM job_tags jt JOIN tags t ON t.id = jt.tag_id
+         WHERE jt.job_id IN (${ids.map(() => "?").join(",")}) ORDER BY t.name COLLATE NOCASE`
+      )
+      .all(...ids);
+    for (const r of rows) (map[r.job_id] ||= []).push({ id: r.id, name: r.name });
+  }
+  for (const j of jobs) {
+    j.job_tags = map[j.id] || [];
+    const seen = new Set();
+    j.tags = [...j.job_tags, ...j.source_tags].filter((t) => !seen.has(t.id) && seen.add(t.id));
+  }
   return jobs;
 }

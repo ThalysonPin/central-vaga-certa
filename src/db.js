@@ -245,4 +245,35 @@ CREATE INDEX IF NOT EXISTS idx_prompt_templates_type ON prompt_templates(type, k
 addColumn("prompt_templates", "engine", "TEXT NOT NULL DEFAULT 'openai'");
 addColumn("prompt_templates", "model", "TEXT"); // modelo da OpenRouter (vazio = o padrão das Configurações)
 
+// Vagas do Mascote: captadas fora do Instagram (Facebook, sites…) pelo workflow do n8n.
+// Ficam em jobs (source = 'mascote') para usar a mesma revisão, edição e publicação da biblioteca.
+addColumn("jobs", "source_name", "TEXT"); // fonte (ex.: Facebook)
+addColumn("jobs", "source_origin", "TEXT"); // origem descrita pelo captador (ex.: perfil ou grupo)
+addColumn("jobs", "source_city", "TEXT"); // cidade informada na captação
+addColumn("jobs", "source_image_url", "TEXT"); // link da imagem original
+db.exec(`
+-- Cada vaga recebida fica registrada com o payload completo: impede importar a mesma vaga duas vezes,
+-- mesmo que ela seja excluída depois.
+CREATE TABLE IF NOT EXISTS mascote_items (
+  key TEXT PRIMARY KEY,
+  job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+  status TEXT NOT NULL,                           -- imported | duplicate
+  title TEXT,
+  detail TEXT,
+  payload TEXT NOT NULL,
+  received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_mascote_items_time ON mascote_items(received_at);
+CREATE INDEX IF NOT EXISTS idx_mascote_items_job ON mascote_items(job_id);
+
+-- Tags da própria vaga (ex.: cidade da vaga captada). Somam-se às tags herdadas do perfil do Instagram.
+CREATE TABLE IF NOT EXISTS job_tags (
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (job_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS idx_job_tags_tag ON job_tags(tag_id);
+CREATE INDEX IF NOT EXISTS idx_jobs_source ON jobs(source, status);
+`);
+
 export const nowIso = () => new Date().toISOString();

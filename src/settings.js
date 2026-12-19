@@ -57,6 +57,8 @@ export const SETTINGS = {
   offer_append_footer: { env: null, secret: false, default: "1" },
   offer_image: { env: null, secret: false, default: "photo" }, // photo (foto do produto) | card (arte com preço)
   offer_brand_name: { env: null, secret: false, default: "" }, // nome na arte das ofertas (vazio = nome da marca)
+  // Vagas do Mascote: token que o n8n envia ao entregar as vagas captadas
+  mascote_token: { env: "MASCOTE_TOKEN", secret: true, default: "" },
   // Custos
   usd_brl: { env: null, secret: false, default: "" }, // cotação para mostrar os custos em reais
 };
