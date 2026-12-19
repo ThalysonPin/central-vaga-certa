@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "../db.js";
 import { getSetting, SETTINGS } from "../settings.js";
-import { checkMascoteToken, ingest, mascoteToken, newMascoteToken, recentItems } from "../mascote.js";
+import { checkMascoteToken, fetchJobImage, ingest, mascoteToken, newMascoteToken, recentItems } from "../mascote.js";
 
 // Entrada pública: o n8n entrega aqui as vagas captadas (protegida pelo token do Mascote).
 export const inbound = Router();
@@ -53,6 +53,18 @@ router.post("/mascote/token", (req, res) => {
     return res.status(409).json({ error: "O token está definido na variável MASCOTE_TOKEN do servidor. Troque por lá." });
   }
   res.json({ token: newMascoteToken() });
+});
+
+// Tenta de novo baixar a imagem original (o editor mostra e o administrador salva).
+router.post("/mascote/jobs/:id/image", async (req, res) => {
+  const job = db.prepare("SELECT * FROM jobs WHERE id = ? AND source = 'mascote'").get(req.params.id);
+  if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
+  if (!job.source_image_url) return res.status(400).json({ error: "Esta vaga chegou sem link de imagem." });
+  const image = await fetchJobImage(job);
+  if (!image) {
+    return res.status(422).json({ error: "A imagem não está aberta ao público (comum em grupos do Facebook). Abra em Ver imagem, salve e envie aqui." });
+  }
+  res.json({ image });
 });
 
 export default router;

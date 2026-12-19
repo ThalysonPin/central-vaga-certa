@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import { db, nowIso } from "./db.js";
 import { getSetting, setSetting } from "./settings.js";
 import { textHash, findDuplicate } from "./importer.js";
-import { saveImage, imageHash } from "./services/images.js";
+import { saveImage, imageHash, imageSize, enhanceBuffer } from "./services/images.js";
+import { findJobImage } from "./services/pageimage.js";
 import { addJobTags, removeUnusedTags } from "./tags.js";
 
 /**
@@ -12,7 +13,6 @@ import { addJobTags, removeUnusedTags } from "./tags.js";
  */
 
 const MAX_ITEMS = 100; // por requisição
-const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 const clean = (value, max = 500) =>
   String(value ?? "")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
@@ -118,20 +118,17 @@ export function composeText(v) {
   return lines.join("\n").trim();
 }
 
-/** Baixa a imagem quando o link aponta para um arquivo de imagem (links de página são ignorados). */
-async function downloadImage(url) {
-  if (!url) return null;
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "follow" });
-    const type = res.headers.get("content-type") || "";
-    if (!res.ok || !type.startsWith("image/")) return null;
-    const size = Number(res.headers.get("content-length") || 0);
-    if (size > IMAGE_MAX_BYTES) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    return buf.length && buf.length <= IMAGE_MAX_BYTES ? buf : null;
-  } catch {
-    return null;
-  }
+/** Salva a imagem captada; as pequenas são melhoradas, como nas vagas importadas do Instagram. */
+async function storeImage(buffer) {
+  const { width } = await imageSize(buffer);
+  const enhance = getSetting("ig_auto_enhance") === "1" && width > 0 && width < 1000;
+  return enhance ? saveImage(await enhanceBuffer(buffer), { quality: 92 }) : saveImage(buffer);
+}
+
+/** Busca de novo a imagem original de uma vaga que entrou sem ela. Retorna o nome do arquivo ou null. */
+export async function fetchJobImage(job) {
+  const buffer = await findJobImage(job.source_image_url, job.source_url);
+  return buffer ? storeImage(buffer) : null;
 }
 
 function record(key, status, { jobId = null, title = null, detail = null, payload }) {
@@ -148,11 +145,12 @@ export async function importItem(raw) {
   if (!v.titulo) v.titulo = v.descricao.split(/[.\n]/)[0].slice(0, 120) || "Vaga";
   const key = itemKey(v);
   const known = db.prepare("SELECT status, job_id FROM mascote_items WHERE key = ?").get(key);
-  if (known) return { status: "already", job_id: known.job_id, title: v.titulo, detail: "Esta vaga já foi recebida antes." };
+  const already = { status: "already", title: v.titulo, detail: "Esta vaga já foi recebida antes." };
+  if (known) return { ...already, job_id: known.job_id };
 
   const city = formatCity(v.cidade);
   const text = composeText({ ...v, cidade: city });
-  const buffer = await downloadImage(v.imagem);
+  const buffer = await findJobImage(v.imagem, v.link_post);
   const hashes = {
     image_hash: buffer ? await imageHash(buffer).catch(() => null) : null,
     text_hash: textHash(v.descricao || text),
@@ -163,9 +161,11 @@ export async function importItem(raw) {
     record(key, "duplicate", { jobId: dup.id, title: v.titulo, detail, payload: raw });
     return { status: "duplicate", job_id: dup.id, title: v.titulo, detail };
   }
-  const image = buffer ? await saveImage(buffer).catch(() => null) : null;
+  const image = buffer ? await storeImage(buffer).catch(() => null) : null;
 
   const jobId = db.transaction(() => {
+    // A busca da imagem demora: o n8n pode ter reenviado a mesma vaga nesse meio-tempo.
+    if (db.prepare("SELECT 1 FROM mascote_items WHERE key = ?").get(key)) return null;
     const info = db
       .prepare(
         `INSERT INTO jobs (title, company, location, text, image, status, source, source_url, source_posted_at,
@@ -188,7 +188,8 @@ export async function importItem(raw) {
     });
     return id;
   })();
-  return { status: "imported", job_id: jobId, title: v.titulo, ...(dup ? { detail: `Possível duplicata da vaga #${dup.id}.` } : {}) };
+  if (!jobId) return { ...already, job_id: db.prepare("SELECT job_id FROM mascote_items WHERE key = ?").get(key)?.job_id ?? null };
+  return { status: "imported", job_id: jobId, title: v.titulo, image: Boolean(image), ...(dup ? { detail: `Possível duplicata da vaga #${dup.id}.` } : {}) };
 }
 
 /** Importa todas as vagas do payload. */

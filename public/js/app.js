@@ -1164,6 +1164,16 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   f("#save").onclick = (e) => save(e.currentTarget, false);
   f("#save-publish").onclick = (e) => save(e.currentTarget, true, isReview);
   f("#approve")?.addEventListener("click", (e) => save(e.currentTarget, false, true));
+  f("#mascote-img")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const found = await withBusy(btn, () => api(`/mascote/jobs/${id}/image`, { method: "POST" }));
+    if (!found) return;
+    setImage(found.image);
+    syncImage();
+    btn.remove();
+    f("#mascote-noimg")?.remove();
+    toast("Imagem encontrada. Salve ou aprove a vaga para guardar.", "success");
+  });
   f("#open-dup")?.addEventListener("click", () => openJobEditor(job.duplicate_of));
   f("#discard")?.addEventListener("click", (e) =>
     withBusy(e.currentTarget, async () => {
@@ -1210,11 +1220,12 @@ function mascoteBanner(job, isReview) {
   return `<div class="source-banner mascote">
     ${icon("bot")}<div style="flex:1;min-width:0">Captada pelo Mascote${job.source_name ? ` no <strong>${esc(job.source_name)}</strong>` : ""}${job.source_origin ? ` (${esc(job.source_origin)})` : ""}${job.source_posted_at ? `, publicada em ${esc(fmtDate(job.source_posted_at))}` : ""}.
       ${isReview ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}
-      ${!job.image && job.source_image_url ? `<div class="small" style="margin-top:4px">A imagem original é um link que não dá para baixar direto. Abra em <strong>Ver imagem</strong>, salve e envie aqui, ou gere uma arte com IA.</div>` : ""}
+      ${!job.image && job.source_image_url ? `<div class="small" id="mascote-noimg" style="margin-top:4px">A vaga está sem a imagem original. Clique em <strong>Buscar imagem</strong>. Se ela não estiver aberta ao público (comum em grupos do Facebook), abra em <strong>Ver imagem</strong>, salve e envie aqui, ou gere uma arte com IA.</div>` : ""}
       ${rows.length ? `<details class="mascote-data"><summary>Dados recebidos${job.mascote?.received_at ? ` em ${esc(fmtDate(job.mascote.received_at))}` : ""}</summary>
         <dl>${rows.map(([k, v]) => `<dt>${esc(label[k] || k)}</dt><dd>${v}</dd>`).join("")}</dl></details>` : ""}
     </div>
     <div class="banner-actions">
+      ${!job.image && job.source_image_url ? `<button type="button" class="btn sm" id="mascote-img">${icon("refresh")}Buscar imagem</button>` : ""}
       ${job.source_url ? `<a class="btn secondary sm" href="${esc(job.source_url)}" target="_blank" rel="noopener">${icon("external")}Ver original</a>` : ""}
       ${job.source_image_url ? `<a class="btn secondary sm" href="${esc(job.source_image_url)}" target="_blank" rel="noopener">${icon("image")}Ver imagem</a>` : ""}
     </div>
