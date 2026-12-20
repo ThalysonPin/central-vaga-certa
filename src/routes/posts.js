@@ -83,7 +83,7 @@ router.get("/posts", (req, res) => {
 
 router.post("/posts/preview", (req, res) => {
   const text = req.body?.text || "";
-  const kind = req.body?.kind === "offer" ? "offer" : "job";
+  const kind = ["offer", "post"].includes(req.body?.kind) ? req.body.kind : "job";
   res.json({ text: finalText(text, kind), ig_caption: igCaption({ text, ig_caption: req.body?.ig_caption, kind }) });
 });
 

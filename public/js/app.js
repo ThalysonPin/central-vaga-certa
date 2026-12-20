@@ -331,6 +331,9 @@ function openJobSchedules(jobId, title) {
   $("#js-new", m.el).onclick = () => openPublish({ jobId });
 }
 
+// No celular o foco automático abre o teclado e cobre a tela
+const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
+
 function openModal(html, { narrow = false, onClose } = {}) {
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
@@ -378,6 +381,7 @@ function currentRoute() {
 }
 
 window.addEventListener("hashchange", () => {
+  document.body.classList.remove("nav-lock");
   $("#modal-root").innerHTML = "";
   document.body.style.overflow = "";
   if (state.admin) renderShell();
@@ -442,15 +446,16 @@ function renderShell() {
           <button id="logout">Sair</button>
         </div>
       </aside>
+      <div class="nav-scrim" id="nav-scrim"></div>
       <main class="main">
         <header class="topbar">
           <div class="row" style="gap:8px">
-            <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menu">${icon("menu")}</button>
+            <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false">${icon("menu")}</button>
             <h1>${esc(title)}</h1>
           </div>
           <div class="row">
-            <a class="status-pill" id="wa-status" href="#/configuracoes"><span class="dot"></span>WhatsApp…</a>
-            <button class="btn" id="new-job">${icon("plus")}<span>${route === "posts" ? "Novo post" : route === "achadinhos" ? "Nova oferta" : "Nova vaga"}</span></button>
+            <a class="status-pill" id="wa-status" href="#/configuracoes"><span class="dot"></span><span class="pill-text">WhatsApp…</span></a>
+            <button class="btn" id="new-job" aria-label="${route === "posts" ? "Novo post" : route === "achadinhos" ? "Nova oferta" : "Nova vaga"}">${icon("plus")}<span>${route === "posts" ? "Novo post" : route === "achadinhos" ? "Nova oferta" : "Nova vaga"}</span></button>
           </div>
         </header>
         <div class="content" id="view"></div>
@@ -461,8 +466,14 @@ function renderShell() {
     state.admin = null;
     renderAuth();
   };
-  $("#menu-btn").onclick = () => $(".shell").classList.toggle("nav-open");
-  $(".sidebar").addEventListener("click", (e) => e.target.closest("a") && $(".shell").classList.remove("nav-open"));
+  const setNav = (open) => {
+    $(".shell").classList.toggle("nav-open", open);
+    $("#menu-btn").setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("nav-lock", open);
+  };
+  $("#menu-btn").onclick = () => setNav(!$(".shell").classList.contains("nav-open"));
+  $("#nav-scrim").onclick = () => setNav(false);
+  $(".sidebar").addEventListener("click", (e) => e.target.closest("a") && setNav(false));
   $("#new-job").onclick = () => (route === "achadinhos" ? openOfferAdd() : openJobEditor(null, { kind: route === "posts" ? "post" : "job" }));
   refreshStatus();
   refreshReviewBadge();
@@ -477,8 +488,10 @@ async function refreshStatus() {
   try {
     const s = await api("/evolution/status");
     pill.className = `status-pill ${s.ok ? "ok" : "bad"}`;
-    pill.innerHTML = `<span class="dot"></span>${s.ok ? "WhatsApp conectado" : s.state === "erro" ? "Evolution não configurada" : `WhatsApp: ${esc(s.state)}`}`;
-    pill.title = s.error || "";
+    const label = s.ok ? "WhatsApp conectado" : s.state === "erro" ? "Evolution não configurada" : `WhatsApp: ${s.state}`;
+    pill.innerHTML = `<span class="dot"></span><span class="pill-text">${esc(label)}</span>`;
+    pill.title = s.error ? `${label}: ${s.error}` : label;
+    pill.setAttribute("aria-label", label);
   } catch {
     /* ignorado */
   }
@@ -1193,7 +1206,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   });
 
   syncImage();
-  setTimeout(() => f("#title").focus(), 50);
+  if (!isTouch()) setTimeout(() => f("#title").focus(), 50);
 }
 
 // ------------------------------------------------------------------ vagas do mascote
@@ -1338,12 +1351,13 @@ async function openPublish({ jobId, post }) {
     igCaption: editing ? post.ig_caption || "" : "",
   };
   const title = editing ? post.job_title : job.title;
+  // Rodapés: vagas usam os das configurações, achadinhos o aviso de afiliado e outros posts vão sem rodapé
   const footer = isOffer
     ? settings.offer_append_footer?.value === "1" ? settings.offer_footer?.value || "" : ""
-    : settings.append_footer.value === "1" ? settings.message_footer.value : "";
+    : !isPost && settings.append_footer.value === "1" ? settings.message_footer.value : "";
   const igFooter = isOffer
     ? settings.offer_append_footer?.value === "1" ? waToPlain(settings.offer_footer?.value || "") : ""
-    : settings.ig_append_footer?.value === "1" ? settings.ig_footer?.value || "" : "";
+    : !isPost && settings.ig_append_footer?.value === "1" ? settings.ig_footer?.value || "" : "";
   const defaultWhen = new Date(Date.now() + 60 * 60000);
   defaultWhen.setMinutes(0, 0, 0);
   const igPreview = { format: "feed", cache: {} };
@@ -1905,7 +1919,7 @@ async function openOfferAdd() {
   f("#of-save").onclick = (e) => save(e.currentTarget, false);
   f("#of-save-pub").onclick = (e) => save(e.currentTarget, true);
   sync();
-  setTimeout(() => (f("#of-url") || f("#m-name"))?.focus(), 50);
+  if (!isTouch()) setTimeout(() => (f("#of-url") || f("#m-name"))?.focus(), 50);
 }
 
 function offerMetaLine(o) {
@@ -2200,7 +2214,8 @@ async function renderSettings(view) {
             <div class="row"><input type="color" id="color-pick" value="${esc(s.brand_color.value)}"><input id="s-brand_color" name="brand_color" type="text" value="${esc(s.brand_color.value)}" style="max-width:140px"></div></div>
           <div class="field"><label for="s-message_footer">Rodapé das mensagens</label>
             <textarea id="s-message_footer" name="message_footer" rows="3">${esc(s.message_footer.value)}</textarea></div>
-          <label class="check"><input type="checkbox" id="s-append_footer" ${s.append_footer.value === "1" ? "checked" : ""}> Adicionar o rodapé automaticamente em todas as publicações</label>
+          <label class="check"><input type="checkbox" id="s-append_footer" ${s.append_footer.value === "1" ? "checked" : ""}> Adicionar o rodapé automaticamente nas vagas</label>
+          <p class="small muted" style="margin:4px 0 0 26px">Vale só para as vagas. Outros posts vão sem rodapé, e os achadinhos usam o aviso próprio.</p>
         </section>
 
         <section class="card card-pad">
@@ -2317,7 +2332,8 @@ async function renderIgPublish(view, data, s, reload) {
           <div class="field"><label for="ig-ig_footer">Rodapé das legendas do Instagram</label>
             <textarea id="ig-ig_footer" name="ig_footer" rows="4">${esc(s.ig_footer.value)}</textarea>
             <span class="hint">Use para hashtags e chamadas (links não são clicáveis nas legendas).</span></div>
-          <label class="check" style="margin-bottom:14px"><input type="checkbox" id="ig-ig_append_footer" ${s.ig_append_footer.value === "1" ? "checked" : ""}> Adicionar o rodapé no feed e nos reels</label>
+          <label class="check" style="margin-bottom:14px"><input type="checkbox" id="ig-ig_append_footer" ${s.ig_append_footer.value === "1" ? "checked" : ""}> Adicionar o rodapé no feed e nos reels das vagas</label>
+          <p class="small muted" style="margin:-8px 0 14px 26px">Outros posts vão sem rodapé, e os achadinhos usam o aviso próprio.</p>
           <div class="field"><label for="ig-reel_seconds">Duração do Reels gerado a partir da imagem</label>
             <select id="ig-reel_seconds" name="reel_seconds">${reelOptions.map(([v, l]) => `<option value="${v}" ${String(s.reel_seconds.value) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
             <span class="hint">O vídeo é vertical (1080×1920) com um zoom suave na arte. Stories usam a arte inteira sobre um fundo desfocado.</span></div>
@@ -2942,7 +2958,7 @@ async function openTemplateEditor(tpl, onSaved) {
       m.close(true);
       onSaved?.();
     });
-  setTimeout(() => f("#tp-name").focus(), 30);
+  if (!isTouch()) setTimeout(() => f("#tp-name").focus(), 30);
 }
 
 async function renderCosts(view) {
@@ -2954,8 +2970,8 @@ async function renderCosts(view) {
     `${fmtInt(r.input_tokens)} / ${fmtInt(r.output_tokens)}${r.cache_read_tokens ? ` <span class="muted">(+${fmtInt(r.cache_read_tokens)} cache)</span>` : ""}${r.image_input_tokens ? ` <span class="muted">(+${fmtInt(r.image_input_tokens)} img)</span>` : ""}`;
   const table = (rows, first, firstCell) =>
     rows.length
-      ? `<table class="table"><thead><tr><th>${first}</th><th class="num">Chamadas</th><th class="num">Tokens entrada / saída</th><th class="num">Custo</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td>${firstCell(r)}</td><td class="num">${fmtInt(r.calls)}</td><td class="num">${tokens(r)}</td><td class="num"><strong>${money(r.cost)}</strong>${r.unpriced ? ` <span class="badge warn" title="Modelo sem preço cadastrado">${r.unpriced} sem preço</span>` : ""}</td></tr>`).join("")}</tbody></table>`
+      ? `<div class="table-wrap"><table class="table"><thead><tr><th>${first}</th><th class="num">Chamadas</th><th class="num">Tokens entrada / saída</th><th class="num">Custo</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td>${firstCell(r)}</td><td class="num">${fmtInt(r.calls)}</td><td class="num">${tokens(r)}</td><td class="num"><strong>${money(r.cost)}</strong>${r.unpriced ? ` <span class="badge warn" title="Modelo sem preço cadastrado">${r.unpriced} sem preço</span>` : ""}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="card-pad muted small">Nenhum uso no período.</div>`;
 
   view.innerHTML = `
@@ -2991,11 +3007,11 @@ async function renderCosts(view) {
 
     <section class="card" style="margin-top:20px">
       <div class="card-pad" style="padding-bottom:6px"><h2 style="font-size:16px">Chamadas recentes</h2></div>
-      ${c.recent.length ? `<table class="table"><thead><tr><th>Quando</th><th>Uso</th><th>Modelo</th><th class="num">Entrada / saída</th><th class="num">Custo</th></tr></thead>
+      ${c.recent.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Quando</th><th>Uso</th><th>Modelo</th><th class="num">Entrada / saída</th><th class="num">Custo</th></tr></thead>
         <tbody>${c.recent.map((r) => `<tr><td>${esc(fmtDate(r.created_at))}<div class="small muted">${esc(r.admin_name || "—")}</div></td>
           <td>${esc(r.label)}${r.outcome !== "ok" ? ` <span class="badge warn">${r.outcome === "refusal" ? "recusada" : "incompleta"}</span>` : ""}</td>
           <td class="small nowrap">${esc(r.model)}</td><td class="num">${tokens(r)}</td>
-          <td class="num">${r.cost_usd == null ? '<span class="muted">sem preço</span>' : esc(fmtUsd(r.cost_usd, 4))}</td></tr>`).join("")}</tbody></table>`
+          <td class="num">${r.cost_usd == null ? '<span class="muted">sem preço</span>' : esc(fmtUsd(r.cost_usd, 4))}</td></tr>`).join("")}</tbody></table></div>`
         : `<div class="card-pad muted small">Nenhuma chamada registrada.</div>`}
     </section>
 

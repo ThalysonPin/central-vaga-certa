@@ -491,3 +491,85 @@ button.tag-chip { cursor: pointer; }
 .mc-item { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; }
 .mc-item .mc-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .mascote-data dl { grid-template-columns: 1fr; } .mascote-data dt { margin-top: 4px; } }
+
+/* ---------------------------------------------------------------- Celular */
+/* Itens de grade podem encolher (títulos longos sem quebra não alargam a página) */
+.grid-2 > *, .grid-3 > *, .ig-grid > *, .editor > *, .publish > *, .settings-grid > *, .offer-config > *, .offer-manual > *, .stats > * { min-width: 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.nav-scrim { display: none; }
+/* Listas: as ações descem para baixo do texto quando o texto ficaria espremido */
+.list-item { flex-wrap: wrap; }
+.list-item > .grow { flex: 1 1 180px; }
+
+@media (max-width: 760px) {
+  /* Campos com 16px: o iPhone não dá zoom ao tocar */
+  input[type=text], input[type=email], input[type=password], input[type=url], input[type=search], input[type=datetime-local], input[type=number], select, textarea { font-size: 16px; }
+
+  /* Topo em uma linha: menu, título e ações compactas */
+  .topbar { flex-wrap: nowrap; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); }
+  .topbar > .row:first-child { flex: 1; min-width: 0; flex-wrap: nowrap; }
+  .topbar h1 { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar > .row:last-child { flex-wrap: nowrap; gap: 8px; }
+  .topbar .pill-text { display: none; }
+  .topbar .status-pill { padding: 0; width: 36px; height: 36px; justify-content: center; }
+  .topbar .status-pill .dot { width: 10px; height: 10px; }
+  #new-job { padding: 0; width: 40px; height: 40px; border-radius: 12px; }
+  #new-job > span { display: none; }
+  #new-job svg { width: 20px; height: 20px; }
+  .icon-btn.menu-btn { width: 40px; height: 40px; margin-left: -4px; }
+
+  /* Menu lateral com fundo que fecha ao tocar */
+  .sidebar { width: min(280px, 84vw); overflow-y: auto; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+  .shell.nav-open .sidebar { box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  .shell.nav-open .nav-scrim { display: block; position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 39; }
+  body.nav-lock { overflow: hidden; }
+  .nav a { padding: 12px; }
+
+  .content { padding: 14px 12px 80px; }
+  .card-pad { padding: 16px; }
+  .stats { gap: 10px; margin-bottom: 16px; }
+  .stat { padding: 14px; }
+  .stat .num { font-size: 26px; }
+  .mini-stats { gap: 10px; margin: -4px 0 16px; }
+  .section-title { flex-wrap: wrap; }
+
+  .list-item { padding: 12px 14px; }
+
+  /* Abas roláveis de lado */
+  .tabs { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: none; }
+
+  /* Barra de busca e filtros em largura total */
+  .toolbar { gap: 10px; }
+  .toolbar input[type=search] { max-width: none; flex: 1 1 100%; }
+  .sort-label { flex: 1 1 auto; }
+  .sort-label select { flex: 1; }
+  .tag-filter { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .tag-filter::-webkit-scrollbar { display: none; }
+  .tag-filter > * { flex: none; }
+
+  /* Cartões de vaga: botões maiores para o dedo */
+  .jobs { grid-template-columns: 1fr; gap: 14px; }
+  .job-actions .btn { min-height: 40px; }
+
+  /* Janelas em tela cheia, com título e botões fixos */
+  .modal { display: flex; flex-direction: column; }
+  .modal-head { position: sticky; top: 0; z-index: 3; background: var(--surface); padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); }
+  .modal-head h2 { font-size: 16.5px; }
+  .modal-body { padding: 16px 14px; flex: 1; }
+  .modal-foot { position: sticky; bottom: 0; z-index: 3; gap: 8px; padding: 10px 12px; padding-bottom: max(10px, env(safe-area-inset-bottom)); box-shadow: 0 -6px 16px rgba(15,23,42,.06); }
+  .modal-foot > .btn { flex: 1 1 auto; padding: 10px 12px; }
+  .modal-foot > .btn:last-child { flex-basis: 100%; }
+  .modal-foot > .btn:only-child { flex-basis: auto; }
+  /* O X do topo já fecha: o Cancelar sai do rodapé para sobrar espaço */
+  .modal:has(.modal-head [data-close]) .modal-foot > .btn[data-close]:not(:only-child) { display: none; }
+  /* No rodapé o seletor dispensa a palavra "Status" e divide a linha com um botão */
+  .foot-status { flex: 1 1 130px; margin-right: 0; font-size: 0; gap: 0; }
+  .foot-status select { flex: 1; width: 100%; padding: 9px 10px; }
+  .modal-foot > .btn { padding: 9px 12px; }
+
+  /* Avisos no topo: embaixo ficam os botões de salvar e publicar */
+  #toasts { left: 12px; right: 12px; top: max(10px, env(safe-area-inset-top)); bottom: auto; max-width: none; }
+  .toast { max-width: none; }
+}

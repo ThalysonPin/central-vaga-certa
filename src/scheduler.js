@@ -10,9 +10,15 @@ const CAPTION_LIMIT = 1000; // legendas muito longas são cortadas pelo WhatsApp
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let running = false;
 
-/** Texto final do WhatsApp: achadinhos usam o rodapé próprio (aviso de afiliado), o resto o rodapé do grupo de vagas. */
+/**
+ * Texto final do WhatsApp: vagas levam o rodapé das configurações, achadinhos o aviso de afiliado
+ * e outros posts vão sem rodapé.
+ */
 export function finalText(text, kind = "job") {
-  const footer = kind === "offer" ? offerFooter() : getSetting("append_footer") === "1" ? String(getSetting("message_footer") || "").trim() : "";
+  const footer =
+    kind === "offer" ? offerFooter()
+    : kind === "job" && getSetting("append_footer") === "1" ? String(getSetting("message_footer") || "").trim()
+    : "";
   const body = String(text || "").trim();
   if (footer && !body.includes(footer)) return body ? `${body}\n\n${footer}` : footer;
   return body;

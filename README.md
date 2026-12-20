@@ -52,7 +52,7 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | **Sem duplicatas** | O mesmo post nunca entra duas vezes. Legendas idênticas são ignoradas, e artes muito parecidas entram com aviso de *possível duplicata*. |
 | **Revisão** | Só vagas aprovadas podem ser publicadas. A revisão permite aprovar, editar, restaurar a legenda original ou descartar. |
 | **Imagem** | Melhoria de qualidade local (ampliação + nitidez, sem alterar o conteúdo) ou restauração com IA (OpenAI, opcional), sempre com *desfazer*. |
-| **Publicação** | Envio imediato ou agendado para grupos de WhatsApp e contas do Instagram no mesmo envio, com o texto editável, prévia fiel de cada canal e rodapé automático. |
+| **Publicação** | Envio imediato ou agendado para grupos de WhatsApp e contas do Instagram no mesmo envio, com o texto editável, prévia fiel de cada canal e rodapé automático nas vagas (outros posts vão sem rodapé). |
 | **Instagram: feed, stories e reels** | Publica nas contas profissionais conectadas. A arte é adaptada a cada formato (4:5 no feed, 9:16 com fundo desfocado no story) e o Reels é um vídeo vertical gerado da própria arte. A legenda sai sem a formatação do WhatsApp e ganha um rodapé de hashtags. |
 | **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
 | **Outros posts** | Biblioteca separada para avisos, dicas e divulgações que não são vagas, com texto e arte por IA (rótulos como *DICA* ou *AVISO*) e o mesmo fluxo de publicação. |
