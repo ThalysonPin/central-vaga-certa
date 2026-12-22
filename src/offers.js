@@ -1,6 +1,7 @@
 import { db, nowIso } from "./db.js";
 import { getSetting } from "./settings.js";
 import { shopeeConfigured, shortLink, getProduct, downloadProductImage, ShopeeError } from "./services/shopee.js";
+import { lomadeeConfigured, lomadeeLink, getLomadeeProduct, downloadLomadeeImage, cleanSubId } from "./services/lomadee.js";
 import { saveImage, readImageBuffer } from "./services/images.js";
 import { renderOfferCard } from "./services/card.js";
 
@@ -25,7 +26,7 @@ export function shortTitle(name, max = 80) {
   return `${out}…`;
 }
 
-export const TEMPLATE_KEYS = ["titulo", "preco", "preco_original", "desconto", "link", "loja", "avaliacao", "vendidos"];
+export const TEMPLATE_KEYS = ["titulo", "preco", "preco_original", "desconto", "link", "loja", "avaliacao", "vendidos", "descricao"];
 
 export function offerValues(offer) {
   return {
@@ -37,6 +38,7 @@ export function offerValues(offer) {
     loja: offer.shop_name || "",
     avaliacao: offer.rating ? Number(offer.rating).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "",
     vendidos: offer.sales ? compactCount(offer.sales) : "",
+    descricao: offer.description || "",
   };
 }
 
@@ -61,7 +63,8 @@ export function applyTemplate(template, offer) {
   return text;
 }
 
-export const offerTemplate = () => getSetting("offer_template") || "";
+/** Modelo do texto: o da Lomadee tem descrição; as outras ofertas usam o modelo geral. */
+export const offerTemplate = (offer) => getSetting(offer?.platform === "lomadee" ? "lomadee_template" : "offer_template") || "";
 
 /** Rodapé dos achadinhos (no lugar do rodapé dos grupos de vagas). */
 export function offerFooter() {
@@ -73,7 +76,7 @@ export async function offerImage(offer, mode, { photo = null } = {}) {
   const buffer =
     photo ||
     (offer.photo ? readImageBuffer(offer.photo) : null) ||
-    (offer.image_url ? await downloadProductImage(offer.image_url) : null);
+    (offer.image_url ? await (offer.platform === "lomadee" ? downloadLomadeeImage : downloadProductImage)(offer.image_url) : null);
   if (!buffer) throw new ShopeeError("Esta oferta não tem foto do produto. Envie uma imagem.", 400);
   if (mode !== "card") return saveImage(buffer);
   const png = await renderOfferCard(buffer, offer, {
@@ -86,7 +89,7 @@ export async function offerImage(offer, mode, { photo = null } = {}) {
 // ------------------------------------------------------------------ criação
 const OFFER_COLUMNS = [
   "platform", "item_id", "shop_id", "product_name", "shop_name", "price", "price_max", "original_price",
-  "discount_rate", "commission_rate", "commission", "sales", "rating", "image_url", "product_url", "affiliate_url", "period_end", "photo",
+  "discount_rate", "commission_rate", "commission", "sales", "rating", "image_url", "product_url", "affiliate_url", "period_end", "photo", "description",
 ];
 
 /** Link de afiliado da Shopee com o sub ID fixo do painel (o que fica no texto da biblioteca). */
@@ -101,21 +104,22 @@ async function baseAffiliateLink(offer) {
   return offer.affiliate_url;
 }
 
-export async function createOffer(offer, { imageMode = "photo", image = null, adminId = null } = {}) {
+export async function createOffer(offer, { imageMode = "photo", image = null, adminId = null, status = "active" } = {}) {
   offer = { ...offer };
   offer.affiliate_url = await baseAffiliateLink(offer);
   if (!offer.affiliate_url) throw new ShopeeError("Informe o link de afiliado da oferta.", 400);
   if (image) offer.photo = image; // oferta manual: a foto enviada é a base da arte
   const saved = image && imageMode !== "card" ? image : await offerImage(offer, imageMode);
-  const text = applyTemplate(offerTemplate(), offer);
+  const text = applyTemplate(offerTemplate(offer), offer);
+  const fromApi = ["shopee", "lomadee"].includes(offer.platform);
   const create = db.transaction(() => {
     const info = db
       .prepare(
-        `INSERT INTO jobs (title, text, image, created_by, kind, source, source_url)
-         VALUES (?, ?, ?, ?, 'offer', ?, ?)`
+        `INSERT INTO jobs (title, text, image, created_by, kind, source, source_url, status)
+         VALUES (?, ?, ?, ?, 'offer', ?, ?, ?)`
       )
-      .run(shortTitle(offer.product_name, 120), text, saved, adminId, offer.platform === "shopee" ? "shopee" : "manual", offer.product_url || null);
-    const row = { job_id: info.lastInsertRowid, checked_at: offer.platform === "shopee" ? nowIso() : null };
+      .run(shortTitle(offer.product_name, 120), text, saved, adminId, fromApi ? offer.platform : "manual", offer.product_url || null, status);
+    const row = { job_id: info.lastInsertRowid, checked_at: fromApi ? nowIso() : null };
     for (const c of OFFER_COLUMNS) row[c] = offer[c] ?? null;
     const cols = Object.keys(row);
     db.prepare(`INSERT INTO offers (${cols.join(", ")}) VALUES (${cols.map((c) => `@${c}`).join(", ")})`).run(row);
@@ -126,14 +130,16 @@ export async function createOffer(offer, { imageMode = "photo", image = null, ad
 
 export const getOffer = (jobId) => db.prepare("SELECT * FROM offers WHERE job_id = ?").get(jobId);
 
-/** Busca de novo preço, desconto e comissão na Shopee. */
+/** Busca de novo preço, desconto e comissão na Shopee ou na Lomadee. */
 export async function refreshOffer(jobId) {
   const current = getOffer(jobId);
   if (!current) throw new ShopeeError("Oferta não encontrada.", 404);
-  if (current.platform !== "shopee" || !current.item_id) {
+  if (!["shopee", "lomadee"].includes(current.platform) || !current.item_id) {
     throw new ShopeeError("Esta oferta foi cadastrada manualmente: edite os dados dela no editor.", 400);
   }
-  const fresh = await getProduct({ itemId: current.item_id, shopId: current.shop_id });
+  const fresh = current.platform === "lomadee"
+    ? await freshLomadee(current)
+    : await getProduct({ itemId: current.item_id, shopId: current.shop_id });
   const fields = ["product_name", "shop_name", "price", "price_max", "original_price", "discount_rate", "commission_rate", "commission", "sales", "rating", "image_url", "period_end"];
   const row = { job_id: jobId, checked_at: nowIso() };
   for (const f of fields) row[f] = fresh[f] ?? null;
@@ -145,6 +151,15 @@ export async function refreshOffer(jobId) {
     before: { price: current.price, discount_rate: current.discount_rate },
   };
 }
+
+/** Na Lomadee só mudam preço, desconto e foto: nome, loja e comissão continuam os da oferta. */
+async function freshLomadee(current) {
+  const p = await getLomadeeProduct({ itemId: current.item_id, shopId: current.shop_id, name: current.product_name });
+  return { ...current, ...p, product_name: current.product_name, commission: estimate(p.price, current.commission_rate) };
+}
+
+/** Comissão estimada por venda, em R$. */
+export const estimate = (price, rate) => (price && rate ? Math.round(price * rate * 100) / 100 : null);
 
 /** Atualiza os dados de uma oferta pelo editor (ofertas manuais ou ajuste do link). */
 export function updateOfferData(jobId, body) {
@@ -182,25 +197,32 @@ export function attachOffers(jobs) {
 // ------------------------------------------------------------------ envio
 const slug = (s) => String(s || "").normalize("NFD").replace(/[^A-Za-z0-9]/g, "").slice(0, 30);
 
+const LINK_MAKERS = {
+  shopee: {
+    enabled: () => getSetting("shopee_track_groups") === "1" && shopeeConfigured(),
+    create: (offer, ids) => shortLink(offer.product_url, [getSetting("shopee_sub_id"), ...ids]),
+  },
+  lomadee: {
+    enabled: () => getSetting("lomadee_track_groups") === "1" && lomadeeConfigured(),
+    create: (offer, ids) => lomadeeLink(offer.shop_id, offer.product_url, cleanSubId(["cvc", ...ids])),
+  },
+};
+
 /**
  * Troca o link de afiliado do texto por um link com sub IDs do destino (sub_id do painel, canal,
- * nome do grupo e número da oferta). Assim o relatório da Shopee mostra qual grupo gerou cada venda.
- * Se a Shopee falhar, o texto segue com o link original: o envio nunca para por causa disso.
+ * nome do grupo e número da oferta). Assim o relatório da Shopee ou da Lomadee mostra qual grupo gerou cada venda.
+ * Se a loja falhar, o texto segue com o link original: o envio nunca para por causa disso.
  */
 export async function trackedText(post, target, text) {
-  if (post.kind !== "offer" || !post.job_id || getSetting("shopee_track_groups") !== "1" || !shopeeConfigured()) return text;
+  if (post.kind !== "offer" || !post.job_id) return text;
   const offer = getOffer(post.job_id);
-  if (!offer || offer.platform !== "shopee" || !offer.product_url || !offer.affiliate_url || !text.includes(offer.affiliate_url)) return text;
+  const makeLink = LINK_MAKERS[offer?.platform];
+  if (!makeLink?.enabled() || !offer.product_url || !offer.affiliate_url || !text.includes(offer.affiliate_url)) return text;
   const key = target.channel === "instagram" ? `ig:${target.ig_account_id}` : target.group_jid;
   let link = db.prepare("SELECT short_link FROM offer_links WHERE job_id = ? AND target = ?").get(post.job_id, key)?.short_link;
   if (!link) {
     try {
-      link = await shortLink(offer.product_url, [
-        getSetting("shopee_sub_id"),
-        target.channel === "instagram" ? "ig" : "wa",
-        slug(target.group_name),
-        `o${post.job_id}`,
-      ]);
+      link = await makeLink.create(offer, [target.channel === "instagram" ? "ig" : "wa", slug(target.group_name), `o${post.job_id}`]);
       db.prepare("INSERT OR REPLACE INTO offer_links (job_id, target, short_link) VALUES (?, ?, ?)").run(post.job_id, key, link);
     } catch (err) {
       console.warn(`[achadinhos] link por grupo indisponível (${err.message}); usando o link padrão.`);

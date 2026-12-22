@@ -177,7 +177,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_usage_time ON ai_usage(created_at);
 db.exec(`
 CREATE TABLE IF NOT EXISTS offers (
   job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
-  platform TEXT NOT NULL DEFAULT 'shopee',        -- shopee (outras lojas no futuro) | manual
+  platform TEXT NOT NULL DEFAULT 'shopee',        -- shopee | lomadee | manual
   item_id TEXT,
   shop_id TEXT,
   product_name TEXT NOT NULL,
@@ -211,6 +211,15 @@ CREATE TABLE IF NOT EXISTS offer_links (
 // Grupos: além de vagas/posts (enabled), podem receber achadinhos
 addColumn("wa_groups", "offers_enabled", "INTEGER NOT NULL DEFAULT 0");
 addColumn("offers", "photo", "TEXT"); // foto enviada nas ofertas manuais (base para a arte com preço)
+addColumn("offers", "description", "TEXT"); // descrição curta do produto (Lomadee)
+// Produtos da Lomadee que já viraram post pronto: não são sugeridos de novo por um tempo, mesmo se descartados
+db.exec(`
+CREATE TABLE IF NOT EXISTS lomadee_seen (
+  item_id TEXT PRIMARY KEY,
+  name_key TEXT NOT NULL,
+  seen_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+`);
 
 // Tags dos perfis do Instagram (ex.: cidade ou região). As vagas importadas herdam as tags do
 // perfil de origem, então marcar um perfil depois também organiza as vagas que já vieram dele.

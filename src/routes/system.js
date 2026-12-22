@@ -4,6 +4,8 @@ import { hashPassword, verifyPassword } from "../auth.js";
 import { validateAdmin } from "./auth.js";
 import { SETTINGS, publicSettings, setSetting } from "../settings.js";
 import { connectionState, fetchGroups, sendText } from "../services/evolution.js";
+import { parseMoney } from "../offers.js";
+import { parseKeywords } from "../lomadee.js";
 import { normalizePhone, sendTestAlert, watchdogStatus } from "../watchdog.js";
 
 const router = Router();
@@ -76,6 +78,12 @@ router.put("/settings", (req, res) => {
       value = normalizePhone(value);
       if (value === null) return res.status(400).json({ error: "Número dos avisos inválido. Use DDD e número, ex.: 67 99999-0000." });
     }
+    if (key === "lomadee_max_price" && value) {
+      const n = parseMoney(value);
+      if (!n) return res.status(400).json({ error: "Preço máximo inválido. Ex.: 500" });
+      value = String(n);
+    }
+    if (key === "lomadee_keywords") value = parseKeywords(value).join(", ");
     if (key === "usd_brl" && value) {
       const n = Number(value.replace(",", "."));
       if (!(n > 0 && n < 100)) return res.status(400).json({ error: "Cotação do dólar inválida." });
@@ -153,7 +161,7 @@ router.get("/dashboard", (req, res) => {
   res.json({
     jobs: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active' AND kind = 'job'"),
     posts: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'active' AND kind = 'post'"),
-    review: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review' AND source != 'mascote'"),
+    review: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review' AND kind = 'job' AND source != 'mascote'"),
     mascoteReview: one("SELECT COUNT(*) AS n FROM jobs WHERE status = 'review' AND source = 'mascote'"),
     igAccounts: one("SELECT COUNT(*) AS n FROM ig_accounts WHERE enabled = 1"),
     igSentWeek: one(

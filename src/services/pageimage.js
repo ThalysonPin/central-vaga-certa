@@ -14,6 +14,7 @@ import { imageHash, hashDistance, pixelDifference, imageSize } from "./images.js
 const USER_AGENT = "LinkPreview/1.0";
 const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 const HTML_MAX_BYTES = 6 * 1024 * 1024;
+const PAGE_TIMEOUT_MS = 10_000;
 const TOTAL_TIMEOUT_MS = 20_000; // menor que o tempo limite do nó do n8n (30s)
 const MAX_REDIRECTS = 5;
 
@@ -51,23 +52,30 @@ async function readCapped(res, max) {
   return Buffer.concat(chunks);
 }
 
+/** Acessa um endereço público seguindo os redirecionamentos (cada um também é conferido). */
+async function fetchPublic(url, signal) {
+  let current = url;
+  for (let i = 0; i <= MAX_REDIRECTS; i++) {
+    await assertPublic(current);
+    const res = await fetch(current, {
+      signal,
+      redirect: "manual",
+      headers: { "User-Agent": USER_AGENT, Accept: "text/html,image/*;q=0.9,*/*;q=0.5", "Accept-Language": "pt-BR,pt;q=0.9" },
+    });
+    const next = res.status >= 300 && res.status < 400 && res.headers.get("location");
+    if (!next) return { res, url: current };
+    await res.body?.cancel();
+    current = new URL(next, current).href;
+  }
+  return null;
+}
+
 /** Baixa um endereço público. Retorna { image } ou { html }, ou null se não servir. */
 async function load(url, signal) {
   try {
-    let current = url;
-    for (let i = 0; i <= MAX_REDIRECTS; i++) {
-      await assertPublic(current);
-      const res = await fetch(current, {
-        signal,
-        redirect: "manual",
-        headers: { "User-Agent": USER_AGENT, Accept: "text/html,image/*;q=0.9,*/*;q=0.5", "Accept-Language": "pt-BR,pt;q=0.9" },
-      });
-      const next = res.status >= 300 && res.status < 400 && res.headers.get("location");
-      if (next) {
-        await res.body?.cancel();
-        current = new URL(next, current).href;
-        continue;
-      }
+    const found = await fetchPublic(url, signal);
+    if (found) {
+      const { res } = found;
       const type = res.headers.get("content-type") || "";
       if (res.ok && type.startsWith("image/") && !type.includes("svg")) {
         const image = await readCapped(res, IMAGE_MAX_BYTES);
@@ -81,9 +89,41 @@ async function load(url, signal) {
       return null;
     }
   } catch (err) {
-    console.warn(`[mascote] imagem: ${new URL(url).hostname}: ${err.message}`);
+    console.warn(`[imagem] ${new URL(url).hostname}: ${err.message}`);
   }
   return null;
+}
+
+/** Baixa uma imagem pública pelo endereço direto (ex.: foto de produto no site da loja). */
+export async function downloadPublicImage(url) {
+  return (await load(url, AbortSignal.timeout(TOTAL_TIMEOUT_MS)))?.image || null;
+}
+
+/** Página pública de uma loja: { status, url (depois dos redirecionamentos), html } ou null se não respondeu. */
+export async function loadPublicPage(url) {
+  try {
+    const found = await fetchPublic(url, AbortSignal.timeout(PAGE_TIMEOUT_MS));
+    if (!found) return null;
+    const { res } = found;
+    const type = res.headers.get("content-type") || "";
+    const page = { status: res.status, url: found.url, html: "" };
+    if (!res.ok || !type.includes("html")) {
+      await res.body?.cancel();
+      return page;
+    }
+    const body = await readCapped(res, HTML_MAX_BYTES);
+    if (body) {
+      const charset = /charset=["']?([\w-]+)/i.exec(type)?.[1] || /<meta[^>]+charset=["']?([\w-]+)/i.exec(body.subarray(0, 4096).toString("latin1"))?.[1] || "utf-8";
+      try {
+        page.html = new TextDecoder(charset).decode(body);
+      } catch {
+        page.html = body.toString("utf8");
+      }
+    }
+    return page;
+  } catch {
+    return null;
+  }
 }
 
 const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };

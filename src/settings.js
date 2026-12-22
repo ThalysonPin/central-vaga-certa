@@ -50,6 +50,20 @@ export const SETTINGS = {
     secret: false,
     default: "🔥 *{titulo}*\n\n💰 *R$ {preco}*\n🏷️ {desconto}% OFF\n⭐ Nota {avaliacao} · {vendidos} vendidos\n\n🛒 Compre aqui: {link}",
   },
+  // Lomadee: posts prontos (Achadinhos → Posts prontos)
+  lomadee_api_key: { env: "LOMADEE_API_KEY", secret: true, default: "" },
+  lomadee_channel_id: { env: null, secret: false, default: "" }, // vazio = primeiro canal liberado pela loja
+  lomadee_track_groups: { env: null, secret: false, default: "1" }, // link com identificador diferente por grupo
+  lomadee_keywords: { env: null, secret: false, default: "air fryer, fone bluetooth, smartwatch, panela, perfume, tênis" },
+  lomadee_min_discount: { env: null, secret: false, default: "10" },
+  lomadee_max_price: { env: null, secret: false, default: "" },
+  lomadee_auto: { env: null, secret: false, default: "1" }, // repõe os posts prontos toda manhã
+  lomadee_ready_count: { env: null, secret: false, default: "6" },
+  lomadee_template: {
+    env: null,
+    secret: false,
+    default: "🔥 *{titulo}*\n\n{descricao}\n\n💰 *R$ {preco}* à vista\n🏷️ {desconto}% OFF (antes R$ {preco_original})\n🏬 {loja}\n\n🛒 Compre aqui: {link}",
+  },
   offer_footer: {
     env: null,
     secret: false,

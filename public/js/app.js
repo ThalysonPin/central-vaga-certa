@@ -237,7 +237,7 @@ const JOB_STATUS = { review: "Para revisar", active: "Aprovada", archived: "Arqu
 const POST_STATUS = { active: "Ativo", archived: "Arquivado" };
 const OFFER_STATUS = { active: "Ativa", archived: "Arquivada" };
 const statusOptions = (kind, current) =>
-  Object.entries(kind === "post" ? POST_STATUS : kind === "offer" ? OFFER_STATUS : JOB_STATUS)
+  Object.entries(kind === "post" ? POST_STATUS : kind === "offer" ? (current === "review" ? { review: "Pronta para publicar", ...OFFER_STATUS } : OFFER_STATUS) : JOB_STATUS)
     .map(([k, l]) => `<option value="${k}" ${current === k ? "selected" : ""}>${l}</option>`)
     .join("");
 
@@ -690,7 +690,7 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       const fresh = libraryState.tab === "active" && !libraryState.q;
       box.innerHTML = isOffer
         ? `<div class="card empty">${icon("bag")}<h3>${libraryState.q ? "Nenhuma oferta encontrada" : libraryState.tab === "archived" ? "Nenhuma oferta arquivada" : "Nenhuma oferta ainda"}</h3>
-            <p>${fresh ? "Adicione produtos da Shopee colando o link ou buscando na aba Buscar na Shopee." : ""}</p>
+            <p>${fresh ? "Publique um dos posts prontos da Lomadee, ou adicione um produto da Shopee pelo link." : ""}</p>
             ${fresh ? `<button class="btn" id="empty-new">${icon("plus")}Adicionar oferta</button>` : ""}</div>`
         : isPost
         ? `<div class="card empty">${icon("megaphone")}<h3>${libraryState.q ? "Nenhum post encontrado" : libraryState.tab === "archived" ? "Nenhum post arquivado" : "Nenhum post ainda"}</h3>
@@ -859,8 +859,8 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   const settings = await loadSettings().catch(() => null);
   const draft = { ...job };
   const imageHistory = [];
-  const isReview = job.status === "review";
   const kind = job.kind || "job";
+  const isReview = job.status === "review" && kind !== "offer"; // oferta em "review" é um post pronto: não passa por revisão
   const isPost = kind !== "job"; // posts e ofertas: sem empresa/local e sem revisão
   const isOffer = kind === "offer";
   const offer = isOffer ? job.offer || null : null;
@@ -1156,7 +1156,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       kind,
       ...(status ? { status } : {}),
     };
-    if (thenPublish && status && status !== "active") {
+    if (thenPublish && status && status !== "active" && !(isOffer && status === "review")) {
       return toast(kind === "post" ? 'Para publicar, o status precisa ser "Ativo".' : isOffer ? 'Para publicar, o status precisa ser "Ativa".' : 'Para publicar, o status precisa ser "Aprovada".', "error");
     }
     const saved = await withBusy(btn, async () => {
@@ -1327,7 +1327,7 @@ async function openPublish({ jobId, post }) {
   } catch (err) {
     return toast(err.message, "error");
   }
-  if (job && job.status === "review") {
+  if (job && job.status === "review" && job.kind !== "offer") {
     toast("Esta vaga veio do Instagram e ainda não foi revisada. Revise e aprove antes de publicar.", "error");
     return openJobEditor(job.id);
   }
@@ -1370,7 +1370,7 @@ async function openPublish({ jobId, post }) {
           <div class="field">
             <label for="ptext">Texto que será enviado</label>
             <textarea id="ptext" rows="11">${esc(draft.text)}</textarea>
-            <span class="hint">As alterações valem para este envio.${footer ? (isOffer ? " O aviso de link de afiliado é adicionado automaticamente." : " O rodapé padrão do WhatsApp é adicionado automaticamente.") : ""}${isOffer && settings.shopee_track_groups?.value === "1" ? " Cada grupo recebe um link com rastreio próprio." : ""}</span>
+            <span class="hint">As alterações valem para este envio.${footer ? (isOffer ? " O aviso de link de afiliado é adicionado automaticamente." : " O rodapé padrão do WhatsApp é adicionado automaticamente.") : ""}${isOffer && settings[job?.offer?.platform === "lomadee" ? "lomadee_track_groups" : "shopee_track_groups"]?.value === "1" ? " Cada grupo recebe um link com rastreio próprio." : ""}</span>
           </div>
           ${!editing ? `<label class="check" style="margin-bottom:14px"><input type="checkbox" id="save-text"> Salvar este texto também na biblioteca</label>` : ""}
           ${draft.image ? `<label class="check" style="margin-bottom:18px"><input type="checkbox" id="send-image" ${draft.sendImage ? "checked" : ""}> Enviar com a imagem no WhatsApp</label>` : `<p class="small muted" style="margin-top:0">Sem imagem: no WhatsApp vai só o texto, e o Instagram fica indisponível.</p>`}
@@ -1660,6 +1660,10 @@ const TEMPLATE_FIELDS = [
   ["loja", "Loja"],
   ["link", "Link de afiliado"],
 ];
+const LOMADEE_FIELDS = [
+  ...TEMPLATE_FIELDS.filter(([k]) => !["avaliacao", "vendidos"].includes(k)),
+  ["descricao", "Descrição do produto"],
+];
 const moneyInput = (v) => (v == null || v === "" ? "" : Number(v).toFixed(2).replace(".", ","));
 
 async function renderOffers(view) {
@@ -1668,14 +1672,14 @@ async function renderOffers(view) {
   const tab = (key, ico, label) => `<button data-oftab="${key}" class="${offerState.tab === key ? "active" : ""}">${smallIcon(ico)} ${label}</button>`;
   view.innerHTML = `
     <div class="toolbar">
-      <div class="tabs">${tab("ofertas", "bag", "Ofertas")}${tab("buscar", "search", "Buscar na Shopee")}${tab("config", "settings", "Configuração")}</div>
+      <div class="tabs">${tab("ofertas", "bag", "Ofertas")}${tab("prontos", "sparkles", `Posts prontos${status.ready ? ` <span class="tab-count">${status.ready}</span>` : ""}`)}${tab("buscar", "search", "Buscar na Shopee")}${tab("config", "settings", "Configuração")}</div>
     </div>
-    ${offerState.tab !== "config" && (!status.shopee || !status.groups)
+    ${offerState.tab !== "config" && ((!status.shopee && !status.lomadee) || !status.groups)
       ? `<div class="card card-pad setup-steps">
           <strong>Para começar a divulgar:</strong>
-          <span class="${status.shopee ? "done" : ""}">${icon(status.shopee ? "checkCircle" : "zap")}${status.shopee ? "API da Shopee conectada" : `<button class="link-btn" data-goto="config">Conecte a API de afiliados da Shopee</button>`}</span>
+          <span class="${status.shopee || status.lomadee ? "done" : ""}">${icon(status.shopee || status.lomadee ? "checkCircle" : "zap")}${status.shopee || status.lomadee ? `${[status.lomadee && "Lomadee", status.shopee && "Shopee"].filter(Boolean).join(" e ")} conectada${status.shopee && status.lomadee ? "s" : ""}` : `<button class="link-btn" data-goto="config">Conecte a Lomadee ou a Shopee</button>`}</span>
           <span class="${status.groups ? "done" : ""}">${icon(status.groups ? "checkCircle" : "groups")}${status.groups ? `${status.groups} grupo(s) de achadinhos` : `<a href="#/grupos">Marque os grupos que recebem achadinhos</a>`}</span>
-          ${status.shopee ? "" : `<span class="small muted">Sem a API você ainda pode cadastrar ofertas manualmente, com o link gerado no site de afiliados.</span>`}
+          ${status.shopee || status.lomadee ? "" : `<span class="small muted">Sem a API você ainda pode cadastrar ofertas manualmente, com o link gerado no site de afiliados.</span>`}
         </div>`
       : ""}
     <div id="of-box"></div>`;
@@ -1688,10 +1692,91 @@ async function renderOffers(view) {
     renderOffers(view);
   }));
   const box = $("#of-box", view);
+  if (offerState.tab === "prontos") return renderReadyPosts(box, s, status, () => renderOffers(view));
   if (offerState.tab === "buscar") return renderOfferSearch(box, status);
   if (offerState.tab === "config") return renderOfferConfig(box, s, status, () => renderOffers(view));
   await renderLibrary(box, "offer");
   view._reload = box._reload;
+}
+
+/** Posts prontos da Lomadee: foto, descrição, preço e link de afiliado, esperando só a publicação. */
+async function renderReadyPosts(box, s, status, reload) {
+  const v = (k) => s[k]?.value ?? "";
+  if (!status.lomadee) {
+    box.innerHTML = `<div class="card empty">${icon("sparkles")}<h3>Conecte a sua Lomadee</h3>
+      <p>O painel busca produtos das lojas parceiras e deixa posts prontos para os grupos, com foto, descrição, preço e o seu link de afiliado.</p>
+      <button class="btn" id="go-config">${icon("settings")}Configurar a Lomadee</button></div>`;
+    $("#go-config", box).onclick = () => {
+      offerState.tab = "config";
+      reload();
+    };
+    return;
+  }
+  const jobs = await api(`/jobs?${new URLSearchParams({ status: "review", kind: "offer", sort: "created" })}`);
+  const form = (offerState.ready ||= { keywords: v("lomadee_keywords"), brand: "", min: v("lomadee_min_discount") || "0", max: v("lomadee_max_price"), count: "6" });
+  const refill = status.refill || {};
+  const opt = (list, current) => list.map(([val, label]) => `<option value="${val}" ${String(current) === val ? "selected" : ""}>${label}</option>`).join("");
+  const minOptions = [["0", "Todos"], ["10", "10% ou +"], ["20", "20% ou +"], ["30", "30% ou +"], ["50", "50% ou +"]];
+  if (!minOptions.some(([val]) => val === form.min)) minOptions.push([form.min, `${form.min}% ou +`]);
+  box.innerHTML = `
+    <form class="card card-pad ready-form" id="rd-form">
+      <div class="field wide"><label for="rd-kw">Temas</label><input id="rd-kw" type="text" value="${esc(form.keywords)}" placeholder="Ex.: air fryer, fone bluetooth, panela" required>
+        <span class="hint">Separe por vírgula. O painel alterna entre os temas.</span></div>
+      <div class="field"><label for="rd-brand">Loja</label><input id="rd-brand" type="text" value="${esc(form.brand)}" placeholder="Todas"></div>
+      <div class="field"><label for="rd-min">Desconto</label><select id="rd-min">${opt(minOptions, form.min)}</select></div>
+      <div class="field"><label for="rd-max">Preço até (R$)</label><input id="rd-max" type="text" inputmode="decimal" value="${esc(form.max)}" placeholder="Sem limite"></div>
+      <div class="field"><label for="rd-count">Quantos</label><select id="rd-count">${opt([["3", "3 posts"], ["6", "6 posts"], ["12", "12 posts"]], form.count)}</select></div>
+      <button class="btn" type="submit">${icon("sparkles")}Buscar posts</button>
+    </form>
+    <p class="small muted ready-note">${v("lomadee_auto") === "1"
+      ? `A fila é reposta toda manhã com os temas da configuração.${refill.error ? ` <span style="color:var(--danger)">Última tentativa: ${esc(refill.error)}</span>` : refill.at ? ` Última reposição ${esc(fmtRelative(refill.at))}${refill.created ? `, com ${refill.created} post(s)` : ""}.${refill.note ? ` ${esc(refill.note)}` : ""}` : ""}`
+      : "Reposição automática desligada."} <button type="button" class="link-btn" id="rd-config">Configurar</button></p>
+    <div id="rd-list"></div>`;
+  const f = (sel) => $(sel, box);
+  f("#rd-config").onclick = () => {
+    offerState.tab = "config";
+    reload();
+  };
+  f("#rd-list").innerHTML = jobs.length
+    ? `<div class="ready-list">${jobs.map(readyCard).join("")}</div>`
+    : `<div class="card empty">${icon("sparkles")}<h3>Nenhum post pronto agora</h3><p>Escolha os temas acima e clique em <strong>Buscar posts</strong>.</p></div>`;
+  f("#rd-form").onsubmit = (e) => {
+    e.preventDefault();
+    Object.assign(form, { keywords: f("#rd-kw").value.trim(), brand: f("#rd-brand").value.trim(), min: f("#rd-min").value, max: f("#rd-max").value.trim(), count: f("#rd-count").value });
+    withBusy($("button[type=submit]", box), async () => {
+      const r = await api("/lomadee/generate", { method: "POST", body: { keywords: form.keywords, brand: form.brand, min_discount: form.min, max_price: form.max, count: form.count } });
+      if (r.created.length) toast(`${r.created.length} post(s) pronto(s) para publicar.`, "success");
+      if (r.note) toast(r.note, r.created.length ? "" : "error");
+      if (r.created.length && box.isConnected) reload();
+    }, "Buscando e conferindo preços (até 1 min)…");
+  };
+  $$("[data-ready]", box).forEach((b) => (b.onclick = () => {
+    const id = Number(b.dataset.id);
+    if (b.dataset.ready === "publish") return openPublish({ jobId: id });
+    if (b.dataset.ready === "edit") return openJobEditor(id);
+    return withBusy(b, async () => {
+      await api(`/jobs/${id}`, { method: "DELETE" });
+      toast("Post descartado. Este produto não volta nos próximos 30 dias.", "success");
+      reload();
+    });
+  }));
+}
+
+function readyCard(j) {
+  const o = j.offer || {};
+  return `
+    <article class="card ready">
+      <div class="wa"><div class="wa-bubble">${j.image ? `<img src="${imgUrl(j.image)}" alt="" loading="lazy">` : ""}<div class="wa-text">${waFormat(j.text)}</div></div></div>
+      <div class="ready-foot">
+        <div class="commission">${o.commission_rate != null ? `Comissão <strong>${fmtPct(o.commission_rate)}</strong>${o.commission ? ` · ~${fmtBrl(o.commission)} por venda` : ""}` : "Comissão não informada"}</div>
+        <div class="small muted">Preço visto ${esc(fmtRelative(o.checked_at || j.created_at))}${o.product_url ? ` · <a href="${esc(o.product_url)}" target="_blank" rel="noopener">Ver na loja</a>` : ""}</div>
+        <div class="ready-actions">
+          <button class="btn sm" data-ready="publish" data-id="${j.id}">${icon("send")}Publicar</button>
+          <button class="btn secondary sm" data-ready="edit" data-id="${j.id}" title="Editar" aria-label="Editar">${icon("edit")}</button>
+          <button class="btn danger sm" data-ready="discard" data-id="${j.id}" title="Descartar" aria-label="Descartar">${icon("x")}</button>
+        </div>
+      </div>
+    </article>`;
 }
 
 /** Cartão de produto da Shopee (busca e consulta por link). */
@@ -1935,13 +2020,14 @@ function offerMetaLine(o) {
 function offerEditorBox(o) {
   if (!o) return `<div class="card card-pad small muted" style="margin-bottom:14px">Dados da oferta indisponíveis.</div>`;
   const shopee = o.platform === "shopee";
+  const lomadee = o.platform === "lomadee";
   return `<div class="offer-box">
     <div class="row" style="margin-bottom:10px">
       <span class="label">${smallIcon("bag")} Dados da oferta</span>
-      <span class="badge ${shopee ? "shopee" : ""}">${shopee ? "Shopee" : "Manual"}</span>
+      <span class="badge ${shopee || lomadee ? "shopee" : ""}">${shopee ? "Shopee" : lomadee ? "Lomadee" : "Manual"}</span>
       <span class="spacer"></span>
       ${o.product_url ? `<a class="btn ghost sm" href="${esc(o.product_url)}" target="_blank" rel="noopener">${icon("external")}Ver produto</a>` : ""}
-      ${shopee && o.item_id ? `<button type="button" class="btn secondary sm" id="of-refresh" title="Buscar preço, desconto e comissão atuais na Shopee">${icon("refresh")}Atualizar preço</button>` : ""}
+      ${(shopee || lomadee) && o.item_id ? `<button type="button" class="btn secondary sm" id="of-refresh" title="Buscar o preço e o desconto atuais na loja">${icon("refresh")}Atualizar preço</button>` : ""}
     </div>
     <div class="field"><label for="of-name">Nome do produto</label><input id="of-name" type="text" value="${esc(o.product_name)}"></div>
     <div class="grid-2">
@@ -1949,7 +2035,7 @@ function offerEditorBox(o) {
       <div class="field"><label for="of-orig">Preço antes do desconto</label><input id="of-orig" type="text" inputmode="decimal" value="${moneyInput(o.original_price)}" placeholder="Sem desconto"></div>
     </div>
     <div class="field"><label for="of-link">Link de afiliado</label><input id="of-link" type="url" value="${esc(o.affiliate_url)}">
-      ${shopee ? `<span class="hint">Na hora do envio, cada grupo recebe um link com rastreio próprio (se ativado na configuração).</span>` : ""}</div>
+      ${shopee || lomadee ? `<span class="hint">Na hora do envio, cada grupo recebe um link com rastreio próprio (se ativado na configuração).</span>` : ""}</div>
     <div class="small muted" id="of-meta">${offerMetaLine(o)}</div>
     <button type="button" class="link-btn" id="of-template" style="margin-top:8px">${smallIcon("refresh")} Montar o texto de novo pelo modelo</button>
   </div>`;
@@ -2005,7 +2091,44 @@ function bindOfferEditor({ f, id, offer, draft, setImage, syncImage, syncHints, 
 async function renderOfferConfig(box, s, status, reload) {
   const v = (k) => s[k]?.value ?? "";
   const env = (k) => (s[k]?.fromEnv ? "disabled title=\"Definido por variável de ambiente\"" : "");
+  const channels = status.lomadee ? await api("/lomadee/channels").catch((err) => ({ error: err.message })) : [];
+  const channelId = v("lomadee_channel_id");
+  const channelList = Array.isArray(channels) ? channels : [];
+  if (channelId && !channelList.some((c) => c.id === channelId)) channelList.push({ id: channelId, name: "Canal escolhido antes" });
   box.innerHTML = `
+    <section class="card card-pad offer-config lomadee-config">
+      <h2 style="margin-top:0">${smallIcon("sparkles")} Lomadee: posts prontos</h2>
+      <div class="grid-2 offer-config">
+        <div>
+          <p class="small muted" style="margin-top:0">No painel da Lomadee, abra o menu da sua conta → <strong>Credenciais de API</strong> → <strong>Nova chave</strong> e marque acesso a produtos, marcas, canais e encurtador (leitura e criação).</p>
+          <div class="field"><label for="lo-key">Chave da API</label><div class="key-row"><input id="lo-key" type="password" autocomplete="new-password" value="${esc(v("lomadee_api_key"))}" placeholder="${s.lomadee_api_key?.isSet ? "" : "Cole a chave da Lomadee"}" ${env("lomadee_api_key")}><button class="btn" type="button" id="lo-connect" ${env("lomadee_api_key")}>${status.lomadee ? "Trocar" : "Conectar"}</button></div>
+            <span class="hint">Fica guardada só no servidor e aparece mascarada.</span></div>
+          ${status.lomadee ? `<p class="small" id="lo-status" style="margin:-4px 0 14px;color:var(${channels.error ? "--danger" : "--ok"})">${channels.error ? esc(channels.error) : `Conectada: ${channels.length} canal(is) na sua conta.`}</p>` : ""}
+          <div class="field"><label for="lo-channel">Canal dos links</label>
+            <select id="lo-channel"><option value="">Automático (o primeiro liberado pela loja)</option>${channelList.map((c) => `<option value="${esc(c.id)}" ${c.id === channelId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+            <span class="hint">Para divulgar em grupos, crie um canal do tipo WhatsApp na Lomadee (Meus canais → Novo canal) e escolha-o aqui.</span></div>
+          <label class="check"><input type="checkbox" id="lo-track" ${v("lomadee_track_groups") === "1" ? "checked" : ""}> Gerar um link por grupo (os pedidos da Lomadee mostram qual grupo vendeu)</label>
+          <hr>
+          <label class="check"><input type="checkbox" id="lo-auto" ${v("lomadee_auto") === "1" ? "checked" : ""}> Repor os posts prontos toda manhã</label>
+          <div class="field" style="margin-top:12px"><label for="lo-kw">Temas</label><input id="lo-kw" type="text" value="${esc(v("lomadee_keywords"))}" placeholder="Ex.: air fryer, fone bluetooth, panela"><span class="hint">Até 8, separados por vírgula.</span></div>
+          <div class="lo-numbers">
+            <div class="field"><label for="lo-count">Posts na fila</label><input id="lo-count" type="number" min="1" max="12" value="${esc(v("lomadee_ready_count"))}"></div>
+            <div class="field"><label for="lo-min">Desconto mín. (%)</label><input id="lo-min" type="number" min="0" max="90" value="${esc(v("lomadee_min_discount"))}"></div>
+            <div class="field"><label for="lo-max">Preço até (R$)</label><input id="lo-max" type="text" inputmode="decimal" value="${esc(v("lomadee_max_price"))}" placeholder="Sem limite"></div>
+          </div>
+          <p class="small muted" style="margin:0 0 14px">Posts prontos que ninguém editou nem publicou saem da fila depois de 3 dias, porque o preço pode ter mudado.</p>
+        </div>
+        <div>
+          <div class="field"><label for="lo-tpl">Modelo do texto</label>
+            <textarea id="lo-tpl" rows="11">${esc(v("lomadee_template"))}</textarea>
+            <div class="chips tpl-chips">${LOMADEE_FIELDS.map(([k, l]) => `<button type="button" class="chip-btn" data-field="${k}" data-target="#lo-tpl" title="${esc(l)}">{${k}}</button>`).join("")}</div>
+            <span class="hint">Clique num campo para inserir. Linhas com um campo vazio somem do texto.</span></div>
+          <div class="label" style="margin-bottom:6px">Exemplo</div>
+          <div class="wa"><div class="wa-bubble" id="lo-prev"></div></div>
+        </div>
+      </div>
+      <button class="btn" id="lo-save" style="margin-top:14px">${icon("check")}Salvar Lomadee</button>
+    </section>
     <div class="grid-2 offer-config">
       <section class="card card-pad">
         <h2 style="margin-top:0">${smallIcon("bag")} API de afiliados da Shopee</h2>
@@ -2026,10 +2149,10 @@ async function renderOfferConfig(box, s, status, reload) {
         <label class="check"><input type="checkbox" id="sh-track" ${v("shopee_track_groups") === "1" ? "checked" : ""}> Gerar um link por grupo (o relatório da Shopee mostra qual grupo vendeu)</label>
       </section>
       <section class="card card-pad">
-        <h2 style="margin-top:0">${smallIcon("edit")} Texto das ofertas</h2>
+        <h2 style="margin-top:0">${smallIcon("edit")} Texto das ofertas da Shopee</h2>
         <div class="field"><label for="of-tpl">Modelo do texto</label>
           <textarea id="of-tpl" rows="8">${esc(v("offer_template"))}</textarea>
-          <div class="chips tpl-chips">${TEMPLATE_FIELDS.map(([k, l]) => `<button type="button" class="chip-btn" data-field="${k}" title="${esc(l)}">{${k}}</button>`).join("")}</div>
+          <div class="chips tpl-chips">${TEMPLATE_FIELDS.map(([k, l]) => `<button type="button" class="chip-btn" data-field="${k}" data-target="#of-tpl" title="${esc(l)}">{${k}}</button>`).join("")}</div>
           <span class="hint">Clique num campo para inserir. Linhas com um campo vazio (ex.: produto sem desconto) somem do texto.</span></div>
         <div class="label" style="margin-bottom:6px">Exemplo</div>
         <div class="wa"><div class="wa-bubble" id="tpl-prev"></div></div>
@@ -2056,18 +2179,20 @@ async function renderOfferConfig(box, s, status, reload) {
     clearTimeout(t);
     t = setTimeout(async () => {
       try {
-        const { text } = await api("/offers/template-preview", { method: "POST", body: { template: f("#of-tpl").value } });
         const footer = f("#of-footer-on").checked ? f("#of-footer").value.trim() : "";
-        f("#tpl-prev").innerHTML = `<div class="wa-text">${waFormat(footer ? `${text}\n\n${footer}` : text)}</div><div class="wa-time">agora</div>`;
+        await Promise.all([["shopee", "#of-tpl", "#tpl-prev"], ["lomadee", "#lo-tpl", "#lo-prev"]].map(async ([platform, input, out]) => {
+          const { text } = await api("/offers/template-preview", { method: "POST", body: { platform, template: f(input).value } });
+          f(out).innerHTML = `<div class="wa-text">${waFormat(footer ? `${text}\n\n${footer}` : text)}</div><div class="wa-time">agora</div>`;
+        }));
       } catch {
         /* ignorado */
       }
     }, 250);
   };
-  ["#of-tpl", "#of-footer"].forEach((sel) => f(sel).addEventListener("input", preview));
+  ["#of-tpl", "#lo-tpl", "#of-footer"].forEach((sel) => f(sel).addEventListener("input", preview));
   f("#of-footer-on").addEventListener("change", preview);
   $$("[data-field]", box).forEach((b) => (b.onclick = () => {
-    const ta = f("#of-tpl");
+    const ta = f(b.dataset.target);
     const token = `{${b.dataset.field}}`;
     const start = ta.selectionStart ?? ta.value.length;
     ta.value = ta.value.slice(0, start) + token + ta.value.slice(ta.selectionEnd ?? start);
@@ -2078,6 +2203,34 @@ async function renderOfferConfig(box, s, status, reload) {
   preview();
 
   const put = (body) => api("/settings", { method: "PUT", body }).then((r) => (state.settings = r));
+  f("#lo-connect").onclick = (e) => {
+    const key = f("#lo-key").value.trim();
+    if (!key) return toast("O campo da chave está vazio. Cole a chave da Lomadee e tente de novo.", "error");
+    return withBusy(e.currentTarget, async () => {
+      await put({ lomadee_api_key: key });
+      const found = await api("/lomadee/channels");
+      toast(`Lomadee conectada: ${found.length} canal(is) na sua conta.`, "success");
+      reload();
+    }, "Conectando…");
+  };
+  f("#lo-save").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      await put({
+        lomadee_api_key: f("#lo-key").value,
+        lomadee_channel_id: f("#lo-channel").value,
+        lomadee_track_groups: f("#lo-track").checked ? "1" : "0",
+        lomadee_auto: f("#lo-auto").checked ? "1" : "0",
+        lomadee_keywords: f("#lo-kw").value,
+        lomadee_ready_count: f("#lo-count").value,
+        lomadee_min_discount: f("#lo-min").value,
+        lomadee_max_price: f("#lo-max").value,
+        lomadee_template: f("#lo-tpl").value,
+      });
+      offerState.ready = null;
+      if (state.settings.lomadee_api_key?.isSet) toast("Configuração da Lomadee salva.", "success");
+      else toast("Configuração salva, mas falta a chave da API: cole no campo e clique em Conectar.", "error");
+      reload();
+    });
   f("#sh-save").onclick = (e) =>
     withBusy(e.currentTarget, async () => {
       await put({

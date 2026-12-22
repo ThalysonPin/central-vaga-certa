@@ -19,6 +19,7 @@ import templateRoutes from "./routes/templates.js";
 import mascoteRoutes, { inbound as mascoteInbound } from "./routes/mascote.js";
 import { startImporter } from "./importer.js";
 import { startWatchdog } from "./watchdog.js";
+import { startReadyPosts } from "./lomadee.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
 const app = express();
@@ -103,4 +104,5 @@ app.listen(PORT, () => {
   startScheduler();
   startImporter();
   startWatchdog();
+  startReadyPosts();
 });

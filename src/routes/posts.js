@@ -91,10 +91,12 @@ router.post("/posts", (req, res) => {
   const body = req.body || {};
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(body.job_id);
   if (!job) return res.status(404).json({ error: "Conteúdo não encontrado na biblioteca." });
-  if (job.status === "review") {
+  // Post pronto da Lomadee: publicar já é a aprovação dele.
+  const readyOffer = job.kind === "offer" && job.status === "review";
+  if (job.status === "review" && !readyOffer) {
     return res.status(409).json({ error: "Esta vaga ainda não foi revisada. Aprove-a antes de publicar." });
   }
-  if (job.status !== "active") {
+  if (job.status !== "active" && !readyOffer) {
     return res.status(409).json({
       error:
         job.kind === "post"
@@ -128,6 +130,7 @@ router.post("/posts", (req, res) => {
       )
       .run(job.id, job.title, text, image, sendImage ? 1 : 0, schedule.iso, req.admin.id, job.kind, cleanCaption(body.ig_caption));
     insertTargets(info.lastInsertRowid, groups, ig);
+    if (readyOffer) db.prepare("UPDATE jobs SET status = 'active', updated_at = ? WHERE id = ?").run(nowIso(), job.id);
     if (body.save_text_to_job && text !== job.text) {
       db.prepare("UPDATE jobs SET text = ?, updated_at = ? WHERE id = ?").run(text, nowIso(), job.id);
     }

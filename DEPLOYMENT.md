@@ -20,10 +20,11 @@ Exemplo de produção: https://central-vagacerta.tedsptech.com
   O botão **Testar** em *Instagram → Publicar no Instagram* confere se o endereço responde.
 - O token da Meta precisa da permissão `instagram_content_publish`, além das usadas na importação.
 
-## Achadinhos (Shopee)
+## Achadinhos (Shopee e Lomadee)
 
 - O servidor precisa de saída para `open-api.affiliate.shopee.com.br` (API de afiliados) e para o CDN de imagens da Shopee.
 - App ID e Senha podem ficar no painel (*Achadinhos → Configuração*) ou em `SHOPEE_APP_ID` e `SHOPEE_SECRET`.
+- Lomadee: saída para `api.lomadee.com.br` e para os sites das lojas (fotos, preço e estoque dos produtos). A chave fica no mesmo lugar, ou em `LOMADEE_API_KEY`.
 
 ## Proxy / HTTPS
 
