@@ -59,6 +59,21 @@ export async function connectionState() {
   return { state, raw: data };
 }
 
+/** Dados da instância, com a última desconexão registrada pela Evolution (v2). */
+export async function fetchInstance() {
+  const { instance } = config();
+  const data = await request("GET", `/instance/fetchInstances?instanceName=${instance}`);
+  const info = (Array.isArray(data) ? data[0] : data) || {};
+  return {
+    supported: "disconnectionReasonCode" in info,
+    name: info.name || decodeURIComponent(instance),
+    state: info.connectionStatus || "desconhecido",
+    owner: String(info.ownerJid || "").split("@")[0],
+    disconnectedAt: info.disconnectionAt || null,
+    reasonCode: Number(info.disconnectionReasonCode) || null,
+  };
+}
+
 export async function fetchGroups() {
   const { instance } = config();
   const data = await request("GET", `/group/fetchAllGroups/${instance}?getParticipants=false`);

@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from "../auth.js";
 import { validateAdmin } from "./auth.js";
 import { SETTINGS, publicSettings, setSetting } from "../settings.js";
 import { connectionState, fetchGroups, sendText } from "../services/evolution.js";
+import { normalizePhone, sendTestAlert, watchdogStatus } from "../watchdog.js";
 
 const router = Router();
 
@@ -71,6 +72,10 @@ router.put("/settings", (req, res) => {
         return res.status(400).json({ error: "Endereço público inválido. Use só o domínio, ex.: https://painel.seudominio.com" });
       }
     }
+    if (key === "alert_whatsapp") {
+      value = normalizePhone(value);
+      if (value === null) return res.status(400).json({ error: "Número dos avisos inválido. Use DDD e número, ex.: 67 99999-0000." });
+    }
     if (key === "usd_brl" && value) {
       const n = Number(value.replace(",", "."));
       if (!(n > 0 && n < 100)) return res.status(400).json({ error: "Cotação do dólar inválida." });
@@ -94,6 +99,14 @@ router.get("/evolution/status", async (req, res) => {
   } catch (err) {
     res.json({ ok: false, state: "erro", error: err.message });
   }
+});
+
+// Vigia: avisa por WhatsApp quando o número é desconectado e pareado de novo
+router.get("/evolution/watchdog", (req, res) => res.json(watchdogStatus()));
+
+router.post("/evolution/watchdog/test", async (req, res) => {
+  await sendTestAlert();
+  res.json({ ok: true });
 });
 
 router.get("/groups", (req, res) => {

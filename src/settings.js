@@ -9,6 +9,7 @@ export const SETTINGS = {
   evolution_api_key: { env: "EVOLUTION_API_KEY", secret: true, default: "" },
   evolution_instance: { env: "EVOLUTION_INSTANCE", secret: false, default: "" },
   evolution_version: { env: "EVOLUTION_API_VERSION", secret: false, default: "v2" },
+  alert_whatsapp: { env: "ALERT_WHATSAPP", secret: false, default: "" }, // recebe o aviso quando o número é pareado de novo
   anthropic_api_key: { env: "ANTHROPIC_API_KEY", secret: true, default: "" },
   openai_api_key: { env: "OPENAI_API_KEY", secret: true, default: "" },
   // OpenRouter: acesso a vários geradores de imagem (Gemini "Nano Banana", Seedream, FLUX, GPT Image…) com uma chave só

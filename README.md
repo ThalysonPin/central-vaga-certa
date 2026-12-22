@@ -263,6 +263,7 @@ Peça acesso à **Open API** no portal de afiliados da Shopee (affiliate.shopee.
 |---|---|
 | `PORT`, `DATA_DIR`, `COOKIE_SECURE` | Porta, pasta de dados e cookie seguro (HTTPS) |
 | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `EVOLUTION_API_VERSION` | Conexão com o WhatsApp |
+| `ALERT_WHATSAPP` | Número que recebe o aviso quando o WhatsApp é pareado de novo (opcional: também pode ser definido no painel) |
 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | IA de texto e de conteúdo das artes |
 | `OPENAI_API_KEY`, `IMAGE_PROVIDER` | Ilustração e restauração de imagem com IA (opcional) |
 | `OPENROUTER_API_KEY` | Geradores de imagem da OpenRouter nos Modelos de IA (opcional) |
@@ -283,6 +284,7 @@ src/
   auth.js                sessões, senhas e proteção das rotas
   scheduler.js           agendador de publicações (alvos por destino, retomada)
   automation.js          fila automática do Instagram (intervalo e janela por conta)
+  watchdog.js            vigia do WhatsApp: avisa quando o número é pareado de novo
   offers.js              achadinhos: modelo de texto, imagem, links rastreados por grupo
   importer.js            importação do Instagram e detecção de duplicatas
   routes/                auth · vagas, posts e IA · publicações · Instagram · achadinhos · custos · sistema

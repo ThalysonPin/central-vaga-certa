@@ -103,7 +103,7 @@ h1, h2, h3 { margin: 0; line-height: 1.25; }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field label, .label { font-size: 13px; font-weight: 600; color: #334155; }
 .field .hint { font-size: 12.5px; color: var(--muted); }
-input[type=text], input[type=email], input[type=password], input[type=url], input[type=search], input[type=datetime-local], select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=url], input[type=tel], input[type=search], input[type=datetime-local], select, textarea {
   font: inherit; font-size: 14.5px; color: var(--text); background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;
   padding: 9px 12px; width: 100%; outline: none; transition: border-color .15s, box-shadow .15s;
 }
@@ -503,7 +503,7 @@ button.tag-chip { cursor: pointer; }
 
 @media (max-width: 760px) {
   /* Campos com 16px: o iPhone não dá zoom ao tocar */
-  input[type=text], input[type=email], input[type=password], input[type=url], input[type=search], input[type=datetime-local], input[type=number], select, textarea { font-size: 16px; }
+  input[type=text], input[type=email], input[type=password], input[type=url], input[type=tel], input[type=search], input[type=datetime-local], input[type=number], select, textarea { font-size: 16px; }
 
   /* Topo em uma linha: menu, título e ações compactas */
   .topbar { flex-wrap: nowrap; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); }

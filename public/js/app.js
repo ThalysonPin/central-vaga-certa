@@ -2193,6 +2193,13 @@ async function renderSettings(view) {
         </section>
 
         <section class="card card-pad">
+          <h2>Avisos do WhatsApp</h2>
+          <p>Se o número for desconectado e pareado de novo, as mensagens podem aparecer como “Aguardando mensagem” no grupo. O aviso chega no número abaixo assim que ele voltar a conectar.</p>
+          ${input("alert_whatsapp", "Número que recebe os avisos", { type: "tel", placeholder: "67 99999-0000", hint: "Com DDD. Deixe vazio para desligar os avisos." })}
+          <div class="row"><button type="button" class="btn secondary sm" id="test-alert" ${s.alert_whatsapp.isSet ? "" : "disabled"}>${icon("send")}Enviar teste</button><span class="small muted" id="alert-status"></span></div>
+        </section>
+
+        <section class="card card-pad">
           <h2>Inteligência artificial</h2>
           <p>Usada para gerar o texto a partir da imagem e a arte a partir do texto.</p>
           ${input("anthropic_api_key", "Chave da Anthropic (Claude)", { type: "password", hint: 'Obrigatória para a IA. Crie em <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>.' })}
@@ -2252,6 +2259,21 @@ async function renderSettings(view) {
       out.textContent = r.ok ? "Conectado ✓" : r.error || `Estado da instância: ${r.state}. Salve as configurações antes de testar.`;
       refreshStatus();
     });
+  $("#test-alert", view).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      await api("/evolution/watchdog/test", { method: "POST" });
+      toast("Teste enviado. Confira o WhatsApp do número dos avisos.", "success");
+    });
+  api("/evolution/watchdog").then((w) => {
+    const out = $("#alert-status", view);
+    if (!out) return;
+    out.textContent = !w.active ? "Avisos desligados."
+      : w.error ? `Problema na verificação: ${w.error}`
+      : !w.checkedAt ? "Primeira verificação em até 30 segundos."
+      : w.pending ? (w.state === "open" ? "Novo pareamento detectado: enviando os avisos." : "Número desconectado: o aviso sai quando ele voltar a conectar.")
+      : w.sameNumber ? "Este é o mesmo número que publica. Prefira outro número."
+      : `Ativo. Última verificação: ${fmtDate(w.checkedAt)}.`;
+  }).catch(() => {});
   $("#change-pass", view).onclick = (e) =>
     withBusy(e.currentTarget, async () => {
       await api("/me/password", { method: "PUT", body: { current: $("#cur-pass", view).value, password: $("#new-pass", view).value } });

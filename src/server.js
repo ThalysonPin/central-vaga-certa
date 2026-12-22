@@ -18,6 +18,7 @@ import offerRoutes from "./routes/offers.js";
 import templateRoutes from "./routes/templates.js";
 import mascoteRoutes, { inbound as mascoteInbound } from "./routes/mascote.js";
 import { startImporter } from "./importer.js";
+import { startWatchdog } from "./watchdog.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
 const app = express();
@@ -101,4 +102,5 @@ app.listen(PORT, () => {
   console.log(`${APP_NAME} rodando em http://localhost:${PORT}`);
   startScheduler();
   startImporter();
+  startWatchdog();
 });
