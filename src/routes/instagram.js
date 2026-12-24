@@ -5,7 +5,7 @@ import { detectBusinessAccounts, fetchProfileMedia } from "../services/instagram
 import { syncAll, syncSource, importerStatus } from "../importer.js";
 import { syncAccounts, listAccounts, publishingQuota, publicBaseUrl, previewMedia } from "../services/igpublish.js";
 import { parseFormats, validTime, nextSlot } from "../automation.js";
-import { listTags, tagsBySource, setSourceTags, bulkSourceTags, removeUnusedTags } from "../tags.js";
+import { listTags, parseTagNames, tagsBySource, setSourceTags, bulkSourceTags, removeUnusedTags } from "../tags.js";
 
 const router = Router();
 const USERNAME = /^[A-Za-z0-9._]{1,30}$/;
@@ -65,10 +65,19 @@ router.put("/instagram/accounts/:id", (req, res) => {
       next[key] = b[key];
     }
   }
+  if ("auto_scope" in b) {
+    if (!["all", "tags"].includes(b.auto_scope)) return res.status(400).json({ error: "Escolha todas as vagas ou só as vagas com tags." });
+    next.auto_scope = b.auto_scope;
+  }
+  if ("auto_tags" in b) next.auto_tags = parseTagNames(String(b.auto_tags ?? "")).join(",");
+  if (next.auto_scope === "tags" && !next.auto_tags) {
+    return res.status(400).json({ error: "Escolha ao menos uma tag, ou marque todas as vagas aprovadas." });
+  }
   if (next.auto_enabled && !next.enabled) next.enabled = 1; // automação liga a conta para publicação
   db.prepare(
     `UPDATE ig_accounts SET enabled = @enabled, auto_enabled = @auto_enabled, auto_formats = @auto_formats,
-       auto_interval_min = @auto_interval_min, auto_start = @auto_start, auto_end = @auto_end WHERE id = @id`
+       auto_interval_min = @auto_interval_min, auto_start = @auto_start, auto_end = @auto_end,
+       auto_scope = @auto_scope, auto_tags = @auto_tags WHERE id = @id`
   ).run(next);
   const saved = db.prepare("SELECT * FROM ig_accounts WHERE id = ?").get(account.id);
   res.json({ ...saved, next_slot: saved.auto_enabled ? nextSlot(saved).toISOString() : null });

@@ -173,6 +173,11 @@ CREATE TABLE IF NOT EXISTS ai_usage (
 CREATE INDEX IF NOT EXISTS idx_ai_usage_time ON ai_usage(created_at);
 `);
 
+// Quais vagas a automação publica em cada conta: todas ou só as que têm uma das tags escolhidas.
+// As tags ficam por nome (separadas por vírgula): se a tag sumir da biblioteca, o filtro continua valendo.
+addColumn("ig_accounts", "auto_scope", "TEXT NOT NULL DEFAULT 'all'"); // all | tags
+addColumn("ig_accounts", "auto_tags", "TEXT NOT NULL DEFAULT ''");
+
 // Achadinhos (afiliados): dados do produto de cada oferta da biblioteca (jobs.kind = 'offer')
 db.exec(`
 CREATE TABLE IF NOT EXISTS offers (

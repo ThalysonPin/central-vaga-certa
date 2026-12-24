@@ -940,7 +940,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
           </div>
           <div class="field"><label for="job-tags">Tags</label>
             <input id="job-tags" type="text" value="${esc((job.job_tags || []).map((t) => t.name).join(", "))}" placeholder="Ex.: Dourados/MS, Indústria">
-            <span class="hint">Separe por vírgula. Servem para filtrar a biblioteca.${job.source_tags?.length ? ` Herdadas do perfil do Instagram: ${job.source_tags.map((t) => tagChip(t)).join(" ")}` : ""}</span></div>`}
+            <span class="hint">Separe por vírgula. Servem para filtrar a biblioteca e para a automação do Instagram por tag.${job.source_tags?.length ? ` Herdadas do perfil do Instagram: ${job.source_tags.map((t) => tagChip(t)).join(" ")}` : ""}</span></div>`}
           <div class="ai-box">
             <div class="row">
               <div style="flex:1;min-width:200px">
@@ -2466,9 +2466,10 @@ async function renderInstagram(view) {
 }
 
 const AUTO_INTERVALS = [[15, "15 min"], [30, "30 min"], [60, "1 hora"], [120, "2 horas"], [180, "3 horas"], [240, "4 horas"], [360, "6 horas"]];
+const autoTags = (a) => String(a.auto_tags || "").split(",").filter(Boolean);
 const autoSummary = (a) =>
   a.auto_enabled
-    ? `Automação ligada: ${a.auto_formats.split(",").map((f) => IG_FORMATS[f]).filter(Boolean).join(" + ")} · a cada ${AUTO_INTERVALS.find(([v]) => v === a.auto_interval_min)?.[1] || `${a.auto_interval_min} min`} · das ${a.auto_start} às ${a.auto_end}`
+    ? `Automação ligada: ${a.auto_formats.split(",").map((f) => IG_FORMATS[f]).filter(Boolean).join(" + ")} · a cada ${AUTO_INTERVALS.find(([v]) => v === a.auto_interval_min)?.[1] || `${a.auto_interval_min} min`} · das ${a.auto_start} às ${a.auto_end} · ${a.auto_scope === "tags" ? `só vagas com a tag ${autoTags(a).join(" ou ")}` : "todas as vagas"}`
     : "Automação desligada";
 
 async function renderIgPublish(view, data, s, reload) {
@@ -2549,7 +2550,7 @@ async function renderIgPublish(view, data, s, reload) {
       const q = await api(`/instagram/accounts/${b.dataset.quota}/quota`);
       $(`[data-quota-out="${b.dataset.quota}"]`, view).textContent = `Limite da Meta: ${q.used ?? "?"} de ${q.total} publicações usadas nas últimas 24 horas.`;
     })));
-  $$("[data-auto]", view).forEach((b) => (b.onclick = () => openAutomation(data.accounts.find((a) => a.id === b.dataset.auto), reload)));
+  $$("[data-auto]", view).forEach((b) => (b.onclick = () => openAutomation(data.accounts.find((a) => a.id === b.dataset.auto), data.tags.map((t) => t.name), reload)));
   $("#test-url", view).onclick = (e) =>
     withBusy(e.currentTarget, async () => {
       const input = $("#ig-public_url", view);
@@ -2571,14 +2572,22 @@ async function renderIgPublish(view, data, s, reload) {
   };
 }
 
-function openAutomation(account, onDone) {
+function openAutomation(account, tagNames, onDone) {
   const formats = new Set(account.auto_formats.split(","));
+  let tags = autoTags(account);
   const m = openModal(
     `<div class="modal-head"><h2>Automação · @${esc(account.username)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
      <div class="modal-body">
        <label class="check" style="margin-bottom:6px;font-weight:600"><input type="checkbox" id="au-on" ${account.auto_enabled ? "checked" : ""}> Publicar automaticamente as vagas aprovadas</label>
-       <p class="small muted" style="margin:0 0 16px">Cada vaga que ficar <strong>Aprovada</strong> (com imagem) entra na fila desta conta. Os horários respeitam o intervalo e a janela abaixo, e as publicações aparecem em Agendamentos, onde dá para mudar a data ou cancelar.</p>
-       <div class="label" style="margin-bottom:8px">Formatos</div>
+       <p class="small muted" style="margin:0 0 16px">A vaga entra na fila desta conta na hora em que fica <strong>Aprovada</strong> (com imagem). Os horários respeitam o intervalo e a janela abaixo, e as publicações aparecem em Agendamentos, onde dá para mudar a data ou cancelar.</p>
+       <div class="label" style="margin-bottom:8px">Quais vagas</div>
+       <label class="check" style="margin-bottom:6px"><input type="radio" name="au-scope" value="all" ${account.auto_scope === "tags" ? "" : "checked"}> Todas as vagas aprovadas</label>
+       <label class="check" style="margin-bottom:6px"><input type="radio" name="au-scope" value="tags" ${account.auto_scope === "tags" ? "checked" : ""}> Só as vagas com estas tags</label>
+       <div id="au-tags-box" style="margin-left:26px">
+         <div class="src-tags" id="au-tags"></div>
+         <p class="small muted" style="margin:6px 0 0">Basta uma tag em comum, da própria vaga ou do perfil de origem. “Ponta Porã” também vale para “Ponta Porã/MS”. Coloque a tag antes de aprovar: vagas sem a tag não entram nesta conta.</p>
+       </div>
+       <div class="label" style="margin:16px 0 8px">Formatos</div>
        <div class="chips" style="margin-bottom:16px">${Object.entries(IG_FORMATS).map(([f, l]) => `<label class="chip"><input type="checkbox" data-af="${f}" ${formats.has(f) ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
        <div class="grid-3">
          <div class="field"><label for="au-int">Intervalo mínimo</label>
@@ -2594,12 +2603,33 @@ function openAutomation(account, onDone) {
      </div>`,
     { narrow: true }
   );
+  const scope = () => $("[name=au-scope]:checked", m.el).value;
+  function drawTags() {
+    $("#au-tags-box", m.el).hidden = scope() !== "tags";
+    $("#au-tags", m.el).innerHTML = `${tags.map((t) => tagChip(t)).join("")}<button type="button" class="link-btn small" id="au-tags-edit">${tags.length ? "Editar tags" : "Escolher tags"}</button>`;
+    $("#au-tags-edit", m.el).onclick = async () => {
+      const names = await tagDialog({
+        title: `Tags para @${account.username}`,
+        intro: "Só as vagas aprovadas com uma destas tags entram na fila desta conta.",
+        initial: tags,
+        suggestions: tagNames,
+        confirm: "Usar tags",
+      });
+      if (!names) return;
+      tags = names;
+      drawTags();
+    };
+  }
+  $$("[name=au-scope]", m.el).forEach((r) => (r.onchange = drawTags));
+  drawTags();
   $("#au-save", m.el).onclick = (e) =>
     withBusy(e.currentTarget, async () => {
       const saved = await api(`/instagram/accounts/${account.id}`, {
         method: "PUT",
         body: {
           auto_enabled: $("#au-on", m.el).checked,
+          auto_scope: scope(),
+          auto_tags: tags.join(","),
           auto_formats: $$("[data-af]:checked", m.el).map((c) => c.dataset.af),
           auto_interval_min: Number($("#au-int", m.el).value),
           auto_start: $("#au-start", m.el).value,

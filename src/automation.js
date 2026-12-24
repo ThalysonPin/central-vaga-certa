@@ -1,9 +1,11 @@
 import { db, nowIso } from "./db.js";
 import { IG_FORMATS } from "./services/igpublish.js";
+import { attachTags, parseTagNames, sameTag } from "./tags.js";
 
 /**
  * Automação do Instagram: quando uma vaga fica "Aprovada", entra na fila das contas com a
  * automação ligada, respeitando o intervalo mínimo entre publicações e a janela de horário.
+ * Cada conta recebe todas as vagas ou só as que têm uma das tags escolhidas (ex.: a cidade da página).
  */
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -53,13 +55,21 @@ export function nextSlot(account) {
   return fitWindow(new Date(candidate), account.auto_start, account.auto_end);
 }
 
+/** A conta recebe esta vaga? No modo "tags" basta uma tag em comum; vaga sem tag em comum fica de fora. */
+export function accountAccepts(account, tagNames) {
+  if (account.auto_scope !== "tags") return true;
+  return parseTagNames(account.auto_tags).some((wanted) => tagNames.some((name) => sameTag(wanted, name)));
+}
+
 /** Coloca a vaga na fila automática das contas configuradas. Retorna as publicações criadas. */
 export function queueAutoPosts(jobId) {
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);
   if (!job || job.kind !== "job" || job.status !== "active" || !job.image) return [];
   const accounts = db.prepare("SELECT * FROM ig_accounts WHERE enabled = 1 AND auto_enabled = 1").all();
+  const tagNames = attachTags([job])[0].tags.map((t) => t.name); // da própria vaga + herdadas do perfil de origem
   const created = [];
   for (const account of accounts) {
+    if (!accountAccepts(account, tagNames)) continue;
     const formats = parseFormats(account.auto_formats);
     if (!formats.length) continue;
     const already = db

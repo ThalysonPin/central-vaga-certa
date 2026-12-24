@@ -7,7 +7,7 @@ export const TAG_MAX = 30;
 export function cleanTagName(value) {
   return String(value ?? "")
     .replace(/[\u0000-\u001f]/g, "")
-    .replace(/^#+/, "")
+    .replace(/^[\s#]+/, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, TAG_MAX);
@@ -172,4 +172,21 @@ export function attachTags(jobs) {
     j.tags = [...j.job_tags, ...j.source_tags].filter((t) => !seen.has(t.id) && seen.add(t.id));
   }
   return jobs;
+}
+
+const UFS = "ac|al|ap|am|ba|ce|df|es|go|ma|mt|ms|mg|pa|pb|pr|pe|pi|rj|rn|rs|ro|rr|sc|sp|se|to";
+const WITH_UF = new RegExp(`^(.+?)(?:\\s*[/,(–-]\\s*|\\s+)(${UFS})\\)?$`);
+
+/** "Ponta Porã/MS" e "ponta pora - ms" → { base: "ponta pora", uf: "ms" }; sem a sigla, uf é null. */
+function tagKey(name) {
+  const plain = cleanTagName(name).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const m = plain.match(WITH_UF);
+  return m ? { base: m[1], uf: m[2] } : { base: plain, uf: null };
+}
+
+/** Compara tags sem diferenciar acentos, maiúsculas nem a sigla do estado (a não ser que os estados sejam diferentes). */
+export function sameTag(a, b) {
+  const x = tagKey(a);
+  const y = tagKey(b);
+  return Boolean(x.base) && x.base === y.base && (!x.uf || !y.uf || x.uf === y.uf);
 }

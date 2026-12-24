@@ -54,7 +54,7 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | **Imagem** | Melhoria de qualidade local (ampliação + nitidez, sem alterar o conteúdo) ou restauração com IA (OpenAI, opcional), sempre com *desfazer*. |
 | **Publicação** | Envio imediato ou agendado para grupos de WhatsApp e contas do Instagram no mesmo envio, com o texto editável, prévia fiel de cada canal e rodapé automático nas vagas (outros posts vão sem rodapé). |
 | **Instagram: feed, stories e reels** | Publica nas contas profissionais conectadas. A arte é adaptada a cada formato (4:5 no feed, 9:16 com fundo desfocado no story) e o Reels é um vídeo vertical gerado da própria arte. A legenda sai sem a formatação do WhatsApp e ganha um rodapé de hashtags. |
-| **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
+| **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. A conta pode receber todas as vagas ou só as que têm certas tags (ex.: a cidade da página). Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
 | **Outros posts** | Biblioteca separada para avisos, dicas e divulgações que não são vagas, com texto e arte por IA (rótulos como *DICA* ou *AVISO*) e o mesmo fluxo de publicação. |
 | **Achadinhos (afiliados)** | Ofertas da Shopee pelo link do produto ou pela busca da API de afiliados (preço, desconto, comissão e vendas), com texto montado por um modelo editável ou pela IA e imagem com a foto do produto ou uma arte com preço. Cada grupo recebe um link com sub IDs próprios, para o relatório da Shopee mostrar qual grupo vendeu. Também aceita cadastro manual, sem a API. |
 | **Posts prontos (Lomadee)** | O painel busca produtos por tema na API de afiliados da Lomadee e deixa posts prontos para os grupos, com foto, descrição curta, preço, desconto e link de afiliado. Há filtros de loja, desconto e preço, e a fila é reposta toda manhã sem repetir produtos. Ao publicar, cada grupo recebe um link com identificador próprio. |
@@ -170,7 +170,7 @@ flowchart TD
 4. Instagram: o servidor prepara a mídia do formato, cria o *container* na Graph API, acompanha o processamento (`status_code`) e chama `media_publish`. O ID do container fica salvo: se o vídeo ainda estiver processando, o alvo continua pendente e o próximo ciclo retoma o mesmo container, sem gerar outro vídeo.
 5. O status final é consolidado (*enviada*, *parcial* ou *falhou*). Falhas podem ser reenviadas só para os destinos que falharam.
 
-**Automação.** Quando uma vaga com imagem passa a *Aprovada*, ela entra na fila de cada conta com a automação ligada, no próximo horário livre: depois do último envio automático da conta mais o intervalo mínimo, ajustado para dentro da janela do dia. O conteúdo é lido da vaga na hora do envio, então edições feitas depois do agendamento valem.
+**Automação.** Quando uma vaga com imagem passa a *Aprovada*, ela entra na fila de cada conta com a automação ligada, no próximo horário livre: depois do último envio automático da conta mais o intervalo mínimo, ajustado para dentro da janela do dia. Contas limitadas por tag só recebem vagas com pelo menos uma das tags escolhidas, da própria vaga ou herdada do perfil de origem. A comparação ignora acentos, maiúsculas e a sigla do estado: "Ponta Porã" e "Ponta Porã/MS" são a mesma cidade, mas "Bonito/MS" e "Bonito/PE" não. As tags são avaliadas no momento da aprovação. O conteúdo é lido da vaga na hora do envio, então edições feitas depois do agendamento valem.
 
 ## Decisões técnicas e desafios
 
@@ -286,7 +286,7 @@ src/
   settings.js            configurações (painel + variáveis de ambiente)
   auth.js                sessões, senhas e proteção das rotas
   scheduler.js           agendador de publicações (alvos por destino, retomada)
-  automation.js          fila automática do Instagram (intervalo e janela por conta)
+  automation.js          fila automática do Instagram (tags, intervalo e janela por conta)
   watchdog.js            vigia do WhatsApp: avisa quando o número é pareado de novo
   offers.js              achadinhos: modelo de texto, imagem, links rastreados por grupo
   importer.js            importação do Instagram e detecção de duplicatas
