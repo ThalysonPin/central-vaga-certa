@@ -41,6 +41,9 @@ const ICONS = {
   tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13v1M15 13v1M9.5 17h5M2 13v2M22 13v2"/><circle cx="12" cy="3.5" r="1"/>',
+  back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+  skip: '<path d="M4 17v-4a5 5 0 0 1 5-5h11"/><path d="M16 4l4 4-4 4"/>',
+  cards: '<rect x="8" y="3" width="12" height="16" rx="2.5"/><path d="M8 6.5L5.4 7.2a2 2 0 0 0-1.4 2.4l2.6 9.6a2 2 0 0 0 2.4 1.4L12 19.8"/>',
   link: '<path d="M10 14a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/>',
 };
 const icon = (name) =>
@@ -73,6 +76,7 @@ const fmtUsd = (v, digits) => {
 };
 const fmtBrl = (v) => `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtInt = (v) => (Number(v) || 0).toLocaleString("pt-BR");
+const plural = (n, one, many) => `${fmtInt(n)} ${Number(n) === 1 ? one : many}`;
 const fmtPct = (fraction) => `${(Number(fraction) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
 /** Renderiza a formatação do WhatsApp (*negrito*, _itálico_, ~riscado~, ```mono```). */
@@ -165,7 +169,7 @@ function tagDialog({ title, intro = "", initial = [], suggestions = [], confirm 
          ${intro ? `<p class="muted small" style="margin:0 0 12px">${intro}</p>` : ""}
          <div class="tag-input" id="tg-box"><span id="tg-chosen"></span>
            <input id="tg-in" type="text" maxlength="30" placeholder="Digite uma tag e tecle Enter" autocomplete="off"></div>
-         <div class="hint" style="margin-top:6px">Ex.: CG, Campo Grande, Indústria. Use vírgula para separar várias.</div>
+         <div class="small muted" style="margin-top:6px">Ex.: CG, Campo Grande, Indústria. Use vírgula para separar várias.</div>
          <div id="tg-sugg" class="tag-sugg"></div>
        </div>
        <div class="modal-foot"><button class="btn secondary" data-close>Cancelar</button><button class="btn" id="tg-ok">${icon("check")}${esc(confirm)}</button></div>`,
@@ -333,10 +337,27 @@ function openJobSchedules(jobId, title) {
 
 // No celular o foco automático abre o teclado e cobre a tela
 const isTouch = () => matchMedia("(hover: none) and (pointer: coarse)").matches;
+const isNarrow = () => matchMedia("(max-width: 760px)").matches;
+/** Abas roláveis no celular: deixa a aba atual à vista. */
+const showActiveTab = (root) =>
+  $$(".tabs", root).forEach((tabs) => {
+    const on = $(".active", tabs);
+    if (on) tabs.scrollLeft = on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
+  });
+// Teclado aberto no iPhone: as janelas usam só a parte visível, com os botões acima do teclado
+if (window.visualViewport) {
+  const fit = () => {
+    const v = window.visualViewport;
+    const hidden = v.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - v.height - v.offsetTop);
+    document.documentElement.style.setProperty("--kb", `${Math.round(hidden)}px`);
+  };
+  window.visualViewport.addEventListener("resize", fit);
+  window.visualViewport.addEventListener("scroll", fit);
+}
 
-function openModal(html, { narrow = false, onClose } = {}) {
+function openModal(html, { narrow = false, className = narrow ? "sheet" : "", onClose } = {}) {
   const backdrop = document.createElement("div");
-  backdrop.className = "modal-backdrop";
+  backdrop.className = `modal-backdrop ${className}`;
   backdrop.innerHTML = `<div class="modal ${narrow ? "narrow" : ""}" role="dialog" aria-modal="true">${html}</div>`;
   $("#modal-root").appendChild(backdrop);
   document.body.style.overflow = "hidden";
@@ -363,6 +384,7 @@ const ROUTES = {
   painel: { title: "Painel", icon: "home", render: renderDashboard },
   vagas: { title: "Biblioteca de vagas", icon: "library", render: (view) => renderLibrary(view, "job") },
   mascote: { title: "Vagas do Mascote", icon: "bot", render: (view) => renderLibrary(view, "job", { origin: "mascote" }) },
+  match: { title: "Match", icon: "cards", parent: "mascote", render: renderMatch }, // aberto a partir de Vagas do Mascote
   posts: { title: "Outros posts", icon: "megaphone", render: (view) => renderLibrary(view, "post") },
   modelos: { title: "Modelos de IA", icon: "sparkles", render: renderTemplates },
   achadinhos: { title: "Achadinhos", icon: "bag", render: renderOffers },
@@ -432,12 +454,13 @@ function renderShell() {
   const { title } = ROUTES[route];
   document.title = `${title} · Central Vaga Certa`;
   $("#app").innerHTML = `
-    <div class="shell">
+    <div class="shell route-${route}">
       <aside class="sidebar">
         <a class="logo" href="#/painel">${LOGO}<div><strong>Central Vaga Certa</strong><span>Vagas no WhatsApp</span></div></a>
         <nav class="nav">
           ${Object.entries(ROUTES)
-            .map(([k, r]) => `<a href="#/${k}" class="${k === route ? "active" : ""}">${icon(r.icon)}<span>${esc(r.title)}</span>${k === "vagas" ? '<span class="nav-badge hidden" id="review-badge" title="Vagas aguardando revisão"></span>' : k === "mascote" ? '<span class="nav-badge hidden" id="mascote-badge" title="Vagas do Mascote aguardando revisão"></span>' : ""}</a>`)
+            .filter(([, r]) => !r.parent)
+            .map(([k, r]) => `<a href="#/${k}" class="${k === route || k === ROUTES[route].parent ? "active" : ""}">${icon(r.icon)}<span>${esc(r.title)}</span>${k === "vagas" ? '<span class="nav-badge hidden" id="review-badge" title="Vagas aguardando revisão"></span>' : k === "mascote" ? '<span class="nav-badge hidden" id="mascote-badge" title="Vagas do Mascote aguardando revisão"></span>' : ""}</a>`)
             .join("")}
         </nav>
         <div class="sidebar-foot">
@@ -532,21 +555,21 @@ async function renderDashboard(view) {
     </div>
     <div class="mini-stats">
       <a class="card mini" href="#/posts">${icon("megaphone")}<span><strong>${stats.posts}</strong> outros posts ativos</span></a>
-      <a class="card mini" href="#/instagram">${icon("instagram")}<span><strong>${stats.igSentWeek}</strong> publicações no Instagram em 7 dias · ${stats.igAccounts} conta(s)</span></a>
+      <a class="card mini" href="#/instagram">${icon("instagram")}<span><strong>${stats.igSentWeek}</strong> publicações no Instagram em 7 dias · ${plural(stats.igAccounts, "conta", "contas")}</span></a>
       <a class="card mini" href="#/custos">${icon("coins")}<span><strong>${fmtUsd(stats.aiCostMonth)}</strong> de IA neste mês</span></a>
     </div>
-    ${stats.review ? `<div class="card card-pad review-callout" style="margin-bottom:20px"><div class="row"><span>${icon("instagram")}</span><div style="flex:1"><strong>${stats.review} vaga(s) do Instagram aguardando revisão.</strong> Revise e aprove antes de publicar.</div><a class="btn sm" href="#/vagas" data-tab-review>Revisar agora</a></div></div>` : ""}
-    ${stats.mascoteReview ? `<div class="card card-pad review-callout" style="margin-bottom:20px"><div class="row"><span>${icon("bot")}</span><div style="flex:1"><strong>${stats.mascoteReview} vaga(s) do Mascote aguardando revisão.</strong> Revise, edite e publique ou agende.</div><a class="btn sm" href="#/mascote" data-mascote-review>Revisar agora</a></div></div>` : ""}
-    ${stats.failedWeek ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fecaca;background:var(--danger-50)"><strong style="color:var(--danger)">${stats.failedWeek} publicação(ões) com falha</strong> nos últimos 7 dias. <a href="#/historico">Ver histórico</a></div>` : ""}
+    ${stats.review ? `<div class="card review-callout">${icon("instagram")}<div class="grow"><strong>${plural(stats.review, "vaga", "vagas")} do Instagram para revisar.</strong> Revise e aprove antes de publicar.</div><a class="btn sm" href="#/vagas" data-tab-review>Revisar agora</a></div>` : ""}
+    ${stats.mascoteReview ? `<a class="match-cta" href="#/match"><span class="match-cta-ico">${icon("cards")}</span><span class="grow"><strong>Match</strong><span>${plural(stats.mascoteReview, "vaga", "vagas")} do Mascote para revisar. Arraste para arquivar ou publicar.</span></span><span class="match-cta-go">Começar</span></a>` : ""}
+    ${stats.failedWeek ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fecaca;background:var(--danger-50)"><strong style="color:var(--danger)">${plural(stats.failedWeek, "publicação", "publicações")} com falha</strong> nos últimos 7 dias. <a href="#/historico">Ver histórico</a></div>` : ""}
     ${!stats.groups ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Nenhum grupo ativo.</strong> Configure a Evolution API e ative os grupos onde as vagas serão publicadas. <a href="#/grupos">Ir para grupos</a></div>` : ""}
     <div class="grid-2" style="align-items:start;gap:20px">
       <section class="card card-pad">
         <div class="section-title"><h2>Próximas publicações</h2><a href="#/agendamentos" class="small">Ver todas</a></div>
         ${posts.length ? `<div class="list">${posts.slice(0, 6).map((p) => `
-            <div class="list-item" style="padding:12px 0">
+            <div class="list-item dash-item">
               <div class="avatar">${icon("clock")}</div>
               <div class="grow"><div class="title">${esc(p.job_title)}</div>
-              <div class="small muted">${fmtDate(p.scheduled_at)} · ${p.targets.length} destino(s)${p.targets.some((t) => t.channel === "instagram") ? " · Instagram" : ""}</div></div>
+              <div class="small muted">${fmtDate(p.scheduled_at)} · ${plural(p.targets.length, "destino", "destinos")}${p.targets.some((t) => t.channel === "instagram") ? " · Instagram" : ""}</div></div>
               ${p.status === "sending" ? '<span class="badge info">Enviando</span>' : `<span class="badge brand">${esc(fmtRelative(p.scheduled_at))}</span>`}
             </div>`).join("")}</div>`
           : `<div class="empty" style="padding:24px">Nenhuma publicação agendada.</div>`}
@@ -554,7 +577,7 @@ async function renderDashboard(view) {
       <section class="card card-pad">
         <div class="section-title"><h2>Vagas recentes</h2><a href="#/vagas" class="small">Abrir biblioteca</a></div>
         ${jobs.length ? `<div class="list">${jobs.slice(0, 6).map((j) => `
-            <div class="list-item" style="padding:12px 0">
+            <div class="list-item dash-item">
               <div class="post-thumb" style="width:44px;height:44px">${j.image ? `<img src="${imgUrl(j.image)}" alt="">` : icon("library")}</div>
               <div class="grow"><div class="title">${esc(j.title)}</div><div class="small muted">${esc([j.company, j.location].filter(Boolean).join(" · ") || "—")}</div></div>
               <button class="btn sm" data-publish="${j.id}">${icon("send")}Publicar</button>
@@ -564,7 +587,6 @@ async function renderDashboard(view) {
     </div>`;
   $$("[data-publish]", view).forEach((b) => (b.onclick = () => openPublish({ jobId: Number(b.dataset.publish) })));
   $("[data-tab-review]", view)?.addEventListener("click", () => (libraryState.tab = "review"));
-  $("[data-mascote-review]", view)?.addEventListener("click", () => (libraryStates.mascote.tab = "review"));
 }
 
 // ------------------------------------------------------------------ biblioteca
@@ -602,12 +624,15 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       <label class="sort-label"><span>Ordenar por</span>
         <select id="sort">${SORT_OPTIONS.map(([v, l]) => `<option value="${v}" ${libraryState.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       </label>
+      ${isMascote ? `<button class="btn secondary sm tool-btn" id="mascote-conn" aria-label="Conexão com o n8n" title="Conexão com o n8n">${icon("link")}<span>Conexão com o n8n</span></button>` : ""}
     </div>
-    ${isMascote ? `<div class="row mascote-intro"><p class="muted small" style="margin:0;flex:1">Vagas que o Mascote (workflow do n8n) captou no Facebook e em outras fontes. Revise, edite e publique ou agende, como na biblioteca. Cada vaga chega com a tag da cidade.</p>
-      <button class="btn secondary sm" id="mascote-conn">${icon("link")}Conexão com o n8n</button></div>` : ""}
+    ${isMascote ? `${counts.review ? `<a class="match-cta" href="#/match"><span class="match-cta-ico">${icon("cards")}</span><span class="grow"><strong>Match</strong><span>${plural(counts.review, "vaga", "vagas")} para revisar, uma por vez. Arraste para arquivar ou publicar.</span></span><span class="match-cta-go">Começar</span></a>` : ""}
+      <p class="muted small mascote-intro">Vagas que o Mascote (n8n) captou no Facebook e em outras fontes. Cada uma chega com a tag da cidade e o texto já escrito pela IA.</p>
+      <div class="card ai-missing" id="ai-missing" hidden></div>` : ""}
     ${isPost && !isOffer ? `<p class="muted small" style="margin:-6px 0 16px">Avisos, dicas, divulgações e tudo o que não é vaga. Publique nos grupos do WhatsApp e no Instagram, na hora ou agendado.</p>` : ""}
     ${kind === "job" ? `<div class="tag-filter lib" id="lib-tags" hidden></div>` : ""}
     <div id="jobs"><div class="muted">Carregando…</div></div>`;
+  showActiveTab(view);
   $("#mascote-conn", view)?.addEventListener("click", () => openMascoteConnection());
   $("#sort", view).onchange = (e) => {
     libraryState.sort = e.target.value;
@@ -628,6 +653,30 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       loadJobs();
     }, 250);
   };
+
+  // Vagas em revisão que ainda estão com o texto original (chegaram antes do texto automático ou a IA falhou)
+  let textTimer;
+  async function loadMissingTexts() {
+    const box = $("#ai-missing", view);
+    if (!box) return;
+    const { missing, pending } = await api("/mascote/texts");
+    box.hidden = libraryState.tab !== "review" || (!missing && !pending);
+    clearTimeout(textTimer);
+    if (box.hidden) return;
+    // Com filtro ou busca, a vaga pendente pode não estar na lista: o aviso se atualiza por conta própria
+    if (pending) textTimer = setTimeout(() => box.isConnected && loadMissingTexts().catch(() => {}), 5000);
+    const jobs = (n) => plural(n, "vaga", "vagas");
+    box.innerHTML = `${icon("sparkles")}<span>${pending ? `A IA está escrevendo o texto de <strong>${jobs(pending)}</strong>.` : ""} ${missing ? `<strong>${jobs(missing)}</strong> ainda com o texto original.` : ""}</span>
+      ${missing ? `<button type="button" class="btn ai sm">Gerar textos</button>` : ""}`;
+    $("button", box)?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      if (!(await confirmDialog({ title: "Gerar textos com IA", message: `A IA vai escrever o texto de ${jobs(missing)} com o seu modelo padrão. Cada vaga é uma chamada paga ao Claude, registrada em Custos de IA.`, confirm: "Gerar textos" }))) return;
+      withBusy(btn, async () => {
+        await api("/mascote/texts", { method: "POST" });
+        view._reload();
+      });
+    });
+  }
 
   // Filtro por tag do perfil de origem (só vagas). As contagens seguem a aba atual.
   async function loadTagFilter() {
@@ -655,6 +704,7 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
     }));
   }
 
+  let pollTimer;
   async function loadJobs() {
     const params = new URLSearchParams({ status: libraryState.tab, q: libraryState.q, sort: libraryState.sort, kind, origin });
     if (kind === "job" && libraryState.tag) params.set("tag", libraryState.tag);
@@ -703,6 +753,16 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       return;
     }
     box.innerHTML = `<div class="jobs">${jobs.map(jobCard).join("")}</div>`;
+    // Texto da IA a caminho: atualiza a lista quando não houver uma janela aberta
+    clearTimeout(pollTimer);
+    if (jobs.some((j) => j.ai_text === "pending")) {
+      const again = () => {
+        if (!box.isConnected) return;
+        if ($("#modal-root").children.length || document.activeElement?.closest?.(".job")) pollTimer = setTimeout(again, 5000);
+        else view._reload();
+      };
+      pollTimer = setTimeout(again, 5000);
+    }
     $$("[data-action]", box).forEach((b) => (b.onclick = (e) => {
       e.preventDefault();
       jobAction(b.dataset.action, Number(b.dataset.id), b, jobs.find((j) => j.id === Number(b.dataset.id)));
@@ -759,8 +819,8 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
     }
   }
 
-  view._reload = () => Promise.all([loadTagFilter(), loadJobs()]);
-  await Promise.all([loadTagFilter(), loadJobs()]).catch((err) => toast(err.message, "error"));
+  view._reload = () => Promise.all([loadTagFilter(), loadJobs(), loadMissingTexts()]);
+  await view._reload().catch((err) => toast(err.message, "error"));
 }
 
 function jobCard(j) {
@@ -772,6 +832,7 @@ function jobCard(j) {
   else badges.push(`<span class="badge">${isPost ? "Nunca publicado" : "Nunca publicada"}</span>`);
   if (!j.image) badges.push(`<span class="badge warn">Sem imagem</span>`);
   if (!j.text) badges.push(`<span class="badge warn">Sem texto</span>`);
+  if (j.status === "review" && aiTextBadge(j)) badges.push(aiTextBadge(j));
   const archived = j.status === "archived";
   const review = j.status === "review";
   if (review) badges.unshift(`<span class="badge warn">Aguardando revisão</span>`);
@@ -783,7 +844,7 @@ function jobCard(j) {
     : "";
   return `
     <article class="card job">
-      <div class="job-thumb" data-action="edit" data-id="${j.id}">
+      <div class="job-thumb ${j.image ? "" : "no-image"}" data-action="edit" data-id="${j.id}">
         ${j.image ? `<img src="${imgUrl(j.image)}" alt="" loading="lazy">` : `<div class="noimg">${waFormat(j.text.slice(0, 400))}</div>`}
       </div>
       <div class="job-body">
@@ -875,6 +936,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   const defaultImageTpl = imageTpls.find((t) => t.is_default && tplReady(t)) || null;
   const defaultTextTpl = textTpls.find((t) => t.is_default);
 
+  const foldOpen = isNarrow() ? "" : "open"; // no celular as ferramentas de imagem abrem com um toque
   const m = openModal(`
     <div class="modal-head"><h2>${isOffer ? "Editar oferta" : isPost ? (id ? "Editar post" : "Novo post") : id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
     <div class="modal-body">
@@ -896,8 +958,8 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
             <button class="btn danger sm hidden" id="rm-img">${icon("trash")}Remover</button>
             <button class="btn ghost sm hidden" id="undo-img" title="Voltar para a imagem anterior">${icon("undo")}Desfazer</button>
           </div>
-          <div class="enh-box hidden" id="enh-box">
-            <div class="label" style="margin-bottom:4px">${icon("wand").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Melhorar qualidade</div>
+          <details class="enh-box fold hidden" id="enh-box" ${foldOpen}>
+            <summary class="label">${icon("wand")}Melhorar qualidade</summary>
             <div class="small muted" style="margin-bottom:10px">Para imagens borradas ou pequenas, como as do feed do Instagram.</div>
             <div class="row">
               <select id="enh-mode" style="flex:1">
@@ -907,7 +969,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               <button class="btn secondary sm" id="enh">${icon("wand")}Melhorar</button>
             </div>
             <div class="small" id="enh-info" style="margin-top:8px"></div>
-          </div>
+          </details>
           ${isOffer ? `<div class="ai-box" style="margin-top:14px">
             <div class="label" style="margin-bottom:4px">${smallIcon("image")} Imagem da oferta</div>
             <div class="small muted" style="margin-bottom:10px">Troque entre a foto do produto e a arte com preço e desconto. Não usa IA (sem custo).</div>
@@ -915,8 +977,8 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               <button class="btn secondary sm" id="of-photo">${icon("image")}Foto do produto</button>
               <button class="btn secondary sm" id="of-card">${icon("tag")}Arte com preço</button>
             </div>
-          </div>` : `<div class="ai-box" style="margin-top:14px">
-            <div class="label" style="margin-bottom:8px">${icon("sparkles").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Gerar imagem com IA</div>
+          </div>` : `<details class="ai-box fold" style="margin-top:14px" ${draft.image ? foldOpen : "open"}>
+            <summary class="label">${icon("sparkles")}Gerar imagem com IA</summary>
             <div class="small muted" style="margin-bottom:10px">Cria uma arte a partir do texto ${isPost ? "do post" : "da vaga"}.</div>
             <div class="row">
               <select id="provider" style="flex:1">
@@ -927,7 +989,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               <button class="btn ai sm" id="gen-img">${icon("sparkles")}Gerar</button>
             </div>
             <div class="small" style="margin-top:8px"><a class="link-btn small" href="#/modelos" target="_blank" rel="noopener">${imageTpls.length ? "Gerenciar modelos de imagem" : "Criar um modelo de imagem com o seu padrão"}</a></div>
-          </div>`}
+          </details>`}
         </div>
         <div>
           ${isOffer ? offerEditorBox(offer) : ""}
@@ -963,6 +1025,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
             <div class="row"><label for="text">Texto da publicação</label><span class="spacer"></span>
               <button type="button" class="link-btn hidden" id="restore-caption">${icon("undo").replace("<svg", '<svg width="13" height="13" style="vertical-align:-2px"')} ${job.source === "mascote" ? "Texto original recebido" : "Legenda original do Instagram"}</button>
               <span class="small muted" id="count"></span></div>
+            <div class="mp-note hidden" id="ai-wait"><span class="spin"></span> A IA está escrevendo o texto desta vaga. Ele aparece aqui em instantes.</div>
             <textarea id="text" rows="12" placeholder="${isOffer ? "Texto da oferta com o preço e o link de afiliado." : isPost ? "Escreva o post, ou descreva o assunto acima e clique em Gerar texto." : "Cole aqui o texto da vaga, ou envie a imagem e gere o texto com IA."}">${esc(draft.text)}</textarea>
             <span class="hint">Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~.</span>
           </div>
@@ -981,7 +1044,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       ${isReview
         ? `<button class="btn danger" id="discard">${icon("x")}Descartar</button>
            <button class="btn secondary" data-close>Cancelar</button>
-           <button class="btn secondary" id="save">Salvar sem aprovar</button>
+           <button class="btn secondary" id="save">Salvar<span class="only-wide"> sem aprovar</span></button>
            <button class="btn secondary" id="approve">${icon("check")}Aprovar</button>
            <button class="btn" id="save-publish">${icon("send")}Aprovar e publicar</button>`
         : `<button class="btn secondary" data-close>Cancelar</button>
@@ -1205,6 +1268,27 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
     if (label && !isReview) label.textContent = e.target.value === job.status ? (isOffer ? "Salvar oferta" : isPost ? "Salvar post" : "Salvar na biblioteca") : `Salvar como "${labels[e.target.value]}"`;
   });
 
+  // Texto da IA ainda na fila: entra sozinho no campo, se ninguém tiver mexido nele
+  if (isReview && job.ai_text === "pending") {
+    f("#ai-wait").classList.remove("hidden");
+    (async () => {
+      while (el.isConnected && f("#text").value === job.text) {
+        await new Promise((r) => setTimeout(r, 2500));
+        const fresh = await api(`/jobs/${id}`).catch(() => null);
+        if (!fresh || fresh.ai_text === "pending") continue;
+        if (el.isConnected && f("#text").value === job.text) {
+          f("#text").value = fresh.text;
+          if (!f("#company").value.trim()) f("#company").value = fresh.company || "";
+          if (!f("#location").value.trim()) f("#location").value = fresh.location || "";
+          syncHints();
+          syncPreview();
+        }
+        break;
+      }
+      f("#ai-wait")?.classList.add("hidden");
+    })();
+  }
+
   syncImage();
   if (!isTouch()) setTimeout(() => f("#title").focus(), 50);
 }
@@ -1298,6 +1382,628 @@ async function openMascoteConnection() {
   load().catch((err) => (body.innerHTML = `<div class="small" style="color:var(--danger)">${esc(err.message)}</div>`));
 }
 
+// ------------------------------------------------------------------ match (vagas do mascote)
+/** Selo do texto automático nas vagas do Mascote. */
+function aiTextBadge(j) {
+  if (j.ai_text === "pending") return `<span class="badge info"><span class="spin"></span>IA escrevendo o texto</span>`;
+  if (j.ai_text === "failed") return `<span class="badge warn" title="${esc(j.ai_text_error || "")}">Texto original (a IA falhou)</span>`;
+  return "";
+}
+
+/** Cartão do Match: a arte (ou o texto) ocupa quase tudo e os dados da vaga ficam embaixo. */
+function matchCard(j) {
+  const badges = [
+    j.duplicate_of ? `<span class="badge danger">Possível duplicata de #${j.duplicate_of}</span>` : "",
+    aiTextBadge(j),
+    j.image ? "" : `<span class="badge warn">Sem imagem</span>`,
+  ].join("");
+  return `
+    <div class="m-stage">
+      ${j.image ? `<div class="m-pic"><img class="m-blur" src="${imgUrl(j.image)}" alt="" draggable="false"><img src="${imgUrl(j.image)}" alt="Imagem da vaga ${esc(j.title)}" draggable="false"></div>` : ""}
+      <div class="m-read"><div class="wa-bubble"><div class="wa-text">${waFormat(j.text) || '<span class="muted">Sem texto</span>'}</div></div></div>
+      <div class="m-stamp no" aria-hidden="true">Arquivar</div>
+      <div class="m-stamp yes" aria-hidden="true">Publicar</div>
+    </div>
+    <div class="m-info">
+      ${mascoteSourceTag(j)}
+      <h2>${esc(j.title)}</h2>
+      <p>${esc([j.company, j.location].filter(Boolean).join(" · ") || "Empresa e cidade não informadas")}</p>
+      <div class="m-foot"><div class="m-chips">${(j.tags || []).map((t) => tagChip(t)).join("")}${badges}</div>
+        ${j.image ? `<div class="m-switch" role="group" aria-label="Ver"><button type="button" data-face="image">Imagem</button><button type="button" data-face="text">Texto</button></div>` : ""}</div>
+    </div>`;
+}
+
+/** Match: uma vaga por vez. Arrastar para a esquerda arquiva; para a direita, aprova e publica. */
+async function renderMatch(view) {
+  const filter = libraryStates.mascote; // a mesma tag escolhida na lista de Vagas do Mascote
+  const tally = { published: 0, archived: 0 };
+  const undoStack = [];
+  const cards = new Map(); // id da vaga → elemento
+  let queue = [];
+  let locked = false;
+
+  view.innerHTML = `
+    <div class="match">
+      <div class="match-top">
+        <a class="icon-btn" href="#/mascote" aria-label="Voltar para Vagas do Mascote">${icon("back")}</a>
+        <div class="match-count" id="m-count" aria-live="polite"></div>
+        <select id="m-tag" aria-label="Filtrar por tag" hidden></select>
+      </div>
+      <div class="match-deck" id="m-deck"><div class="muted">Carregando…</div></div>
+      <div class="match-actions" id="m-actions" hidden>
+        <button type="button" data-do="undo"><span class="round">${icon("undo")}</span>Desfazer</button>
+        <button type="button" data-do="archive" class="no"><span class="round big">${icon("x")}</span>Arquivar</button>
+        <button type="button" data-do="publish" class="yes"><span class="round big">${icon("send")}</span>Publicar</button>
+        <button type="button" data-do="later"><span class="round">${icon("skip")}</span>Depois</button>
+      </div>
+      <p class="match-keys small muted">Teclado: <kbd>←</kbd> arquivar <kbd>→</kbd> publicar <kbd>↓</kbd> depois <kbd>Z</kbd> desfazer</p>
+    </div>`;
+  const root = $(".match", view);
+  const deck = $("#m-deck", view);
+  const button = (name) => $(`[data-do="${name}"]`, view);
+
+  const fetchQueue = () =>
+    api(`/jobs?${new URLSearchParams({ status: "review", kind: "job", origin: "mascote", sort: "created", ...(filter.tag ? { tag: filter.tag } : {}) })}`);
+
+  async function loadTags() {
+    const { tags, untagged } = await api("/jobs/tag-counts?status=review&kind=job&origin=mascote");
+    const select = $("#m-tag", view);
+    if (!select) return;
+    const options = tags.filter((t) => t.n || String(t.id) === filter.tag);
+    if (filter.tag && filter.tag !== "none" && !options.some((t) => String(t.id) === filter.tag)) filter.tag = "";
+    select.innerHTML = `<option value="">Todas as tags</option>${options.map((t) => `<option value="${t.id}">${esc(t.name)} (${t.n})</option>`).join("")}${untagged ? `<option value="none">Sem tag (${untagged})</option>` : ""}`;
+    select.value = filter.tag;
+    select.hidden = !options.length;
+  }
+
+  // -------------------------------------------------- pilha de cartões
+  function draw(job) {
+    const el = document.createElement("article");
+    el.className = "m-card";
+    el.dataset.id = job.id;
+    fill(el, job);
+    bindDrag(el);
+    cards.set(job.id, el);
+    return el;
+  }
+  function fill(el, job) {
+    const face = el.dataset.face && job.image ? el.dataset.face : job.image ? "image" : "text";
+    el.innerHTML = matchCard(job);
+    setFace(el, face);
+    $$("[data-face]", el).forEach((b) => (b.onclick = () => setFace(el, b.dataset.face)));
+  }
+  function setFace(el, face) {
+    el.dataset.face = face;
+    $$(".m-switch [data-face]", el).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.face === face)));
+  }
+  /** Mostra as três primeiras vagas da fila. from: lado de onde o cartão da frente volta (-1 ou 1). */
+  function layout(from = 0) {
+    const visible = queue.slice(0, 3);
+    for (const [id, el] of cards) {
+      if (!visible.some((j) => j.id === id)) {
+        el.remove();
+        cards.delete(id);
+      }
+    }
+    if (!queue.length) return finished();
+    $(".m-done", deck)?.remove();
+    visible.forEach((job, i) => {
+      const fresh = !cards.has(job.id);
+      const el = cards.get(job.id) || draw(job);
+      if (fresh) {
+        if (i === 0 && from) el.style.transform = offstage(from);
+        deck.appendChild(el);
+        if (i === 0 && from) void el.offsetWidth; // aplica a posição inicial antes de animar a volta
+      }
+      el.style.transform = "";
+      el.style.setProperty("--i", i);
+      el.style.zIndex = 3 - i;
+      el.inert = i > 0;
+    });
+    sync();
+    pollTexts();
+  }
+  function sync() {
+    $("#m-count", view).innerHTML = queue.length ? `<strong>${queue.length}</strong> para revisar` : "";
+    $("#m-actions", view).hidden = !queue.length && !undoStack.length;
+    button("undo").disabled = !undoStack.length;
+    button("undo").title = undoStack.length ? `Trazer de volta: ${undoStack.at(-1).job.title}` : "";
+    button("later").disabled = queue.length < 2;
+    for (const name of ["archive", "publish"]) button(name).disabled = !queue.length;
+  }
+  function finished() {
+    const done = [
+      tally.published ? `<span><strong>${tally.published}</strong> publicada${tally.published > 1 ? "s" : ""} ou agendada${tally.published > 1 ? "s" : ""}</span>` : "",
+      tally.archived ? `<span><strong>${tally.archived}</strong> arquivada${tally.archived > 1 ? "s" : ""}</span>` : "",
+    ].join("");
+    deck.innerHTML = `<div class="m-done">${icon("checkCircle")}<h2>${filter.tag ? "Nada para revisar nesta tag" : "Tudo revisado"}</h2>
+      ${done ? `<div class="m-tally">${done}</div>` : `<p class="muted">Quando o Mascote captar vagas novas, elas aparecem aqui.</p>`}
+      <div class="row">${filter.tag ? `<button type="button" class="btn" id="m-all">Ver todas as tags</button>` : `<a class="btn" href="#/agendamentos">${icon("clock")}Ver agendamentos</a>`}
+        <a class="btn secondary" href="#/mascote">Vagas do Mascote</a></div></div>`;
+    $("#m-all", deck)?.addEventListener("click", () => {
+      filter.tag = "";
+      $("#m-tag", view).value = "";
+      reload();
+    });
+    sync();
+  }
+
+  // -------------------------------------------------- arrastar
+  const offstage = (dir) => `translate3d(${dir * (window.innerWidth / 2 + 420)}px, 0, 0) rotate(${dir * 16}deg)`;
+  function bindDrag(el) {
+    let start = null;
+    const reset = () => {
+      start = null;
+      el.classList.remove("dragging");
+      el.style.transform = "";
+      el.style.setProperty("--pull", 0);
+    };
+    el.addEventListener("pointerdown", (e) => {
+      if (locked || e.button || !e.isPrimary || e.target.closest("a, button")) return;
+      start = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: false };
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (!start.moved) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return; // toque ou rolagem do texto
+        start.moved = true;
+        el.setPointerCapture(e.pointerId);
+        el.classList.add("dragging");
+      }
+      el.style.transform = `translate3d(${dx}px, ${dy * 0.15}px, 0) rotate(${dx / 22}deg)`;
+      el.style.setProperty("--pull", Math.max(-1, Math.min(1, dx / 100)));
+    });
+    el.addEventListener("pointerup", (e) => {
+      if (!start) return;
+      const { moved, x, t } = start;
+      const dx = e.clientX - x;
+      const fast = Math.abs(dx) > 40 && Math.abs(dx) / (e.timeStamp - t || 1) > 0.6;
+      const far = Math.abs(dx) > Math.min(110, el.clientWidth * 0.3);
+      if (moved && (fast || far)) {
+        start = null;
+        el.classList.remove("dragging");
+        return decide(dx < 0 ? "archive" : "publish");
+      }
+      reset();
+      // Toque na arte alterna entre a imagem e o texto
+      if (!moved && e.target.closest(".m-pic")) setFace(el, "text");
+    });
+    el.addEventListener("pointercancel", reset);
+  }
+  function leave(job, dir) {
+    const el = cards.get(job.id);
+    if (!el) return Promise.resolve();
+    el.style.setProperty("--pull", dir);
+    el.style.transform = offstage(dir);
+    return new Promise((done) => setTimeout(done, 220));
+  }
+
+  // -------------------------------------------------- decisões
+  async function decide(action) {
+    if (locked || (action !== "undo" && !queue.length)) return;
+    locked = true;
+    try {
+      if (action === "undo") return await undo();
+      const job = queue[0];
+      if (action === "later") {
+        if (queue.length < 2) return;
+        cards.get(job.id)?.remove();
+        cards.delete(job.id);
+        queue.push(queue.shift());
+        undoStack.push({ type: "later", job });
+        return layout();
+      }
+      if (action === "publish") {
+        await leave(job, 1);
+        openMatchPublish(job, {
+          onDone: () => {
+            tally.published += 1;
+            remove(job);
+            layout();
+            refreshReviewBadge();
+          },
+          onCancel: () => {
+            if (!root.isConnected) return;
+            cards.get(job.id)?.remove();
+            cards.delete(job.id);
+            layout(1);
+          },
+        });
+        return;
+      }
+      // Arquivar: a próxima vaga já aparece; se o servidor recusar, o cartão volta
+      await leave(job, -1);
+      remove(job);
+      const entry = { type: "archive", job };
+      undoStack.push(entry);
+      tally.archived += 1;
+      layout();
+      entry.sent = api(`/jobs/${job.id}/status`, { method: "POST", body: { status: "archived" } })
+        .then(() => refreshReviewBadge())
+        .catch((err) => {
+          toast(err.message, "error");
+          const at = undoStack.indexOf(entry);
+          if (at < 0 || !root.isConnected) return;
+          undoStack.splice(at, 1);
+          tally.archived -= 1;
+          queue.unshift(job);
+          layout(-1);
+        });
+    } finally {
+      locked = false;
+    }
+  }
+  function remove(job) {
+    queue = queue.filter((j) => j.id !== job.id);
+  }
+  async function undo() {
+    const last = undoStack.pop();
+    if (!last) return;
+    if (last.type === "archive") {
+      try {
+        await last.sent; // o arquivamento pode ainda estar a caminho
+        await api(`/jobs/${last.job.id}/status`, { method: "POST", body: { status: "review" } });
+      } catch (err) {
+        undoStack.push(last);
+        return toast(err.message, "error");
+      }
+      tally.archived -= 1;
+      refreshReviewBadge();
+    }
+    remove(last.job);
+    queue.unshift(last.job);
+    layout(last.type === "archive" ? -1 : 0);
+  }
+  $$("[data-do]", view).forEach((b) => (b.onclick = () => decide(b.dataset.do)));
+  const onKey = (e) => {
+    if (!root.isConnected) return document.removeEventListener("keydown", onKey);
+    if ($("#modal-root").children.length || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, select, textarea")) return;
+    const action = { ArrowLeft: "archive", ArrowRight: "publish", ArrowDown: "later", z: "undo", Z: "undo" }[e.key];
+    if (!action || e.repeat) return;
+    e.preventDefault();
+    decide(action);
+  };
+  document.addEventListener("keydown", onKey);
+
+  // -------------------------------------------------- texto da IA chegando e recarga
+  let timer;
+  function pollTexts() {
+    clearTimeout(timer);
+    const waiting = queue.slice(0, 3).filter((j) => j.ai_text === "pending");
+    if (!waiting.length) return;
+    timer = setTimeout(async () => {
+      if (!root.isConnected) return;
+      const fresh = await Promise.all(waiting.map((j) => api(`/jobs/${j.id}`).catch(() => null)));
+      for (const job of fresh) {
+        const old = job && queue.find((j) => j.id === job.id);
+        if (!old || job.ai_text === "pending") continue;
+        Object.assign(old, job);
+        const el = cards.get(job.id);
+        if (el && !el.classList.contains("dragging")) fill(el, old);
+      }
+      pollTexts();
+    }, 3000);
+  }
+  async function reload() {
+    const [jobs] = await Promise.all([fetchQueue(), loadTags()]);
+    if (!root.isConnected) return;
+    // Mantém a ordem atual e acrescenta no fim o que chegou depois
+    const byId = new Map(jobs.map((j) => [j.id, j]));
+    const kept = queue.filter((j) => byId.has(j.id)).map((j) => byId.get(j.id));
+    const known = new Set(kept.map((j) => j.id));
+    queue = [...kept, ...jobs.filter((j) => !known.has(j.id))];
+    for (const el of cards.values()) el.remove();
+    cards.clear();
+    deck.innerHTML = "";
+    layout();
+  }
+  view._reload = () => reload().catch((err) => toast(err.message, "error"));
+  await loadTags();
+  $("#m-tag", view).onchange = (e) => {
+    filter.tag = e.target.value;
+    queue = [];
+    view._reload();
+  };
+  await reload();
+}
+
+/** Horários rápidos do Match. date: null = agora. */
+function whenPresets() {
+  const at = (days, hour) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    d.setHours(hour, 0, 0, 0);
+    return d;
+  };
+  const time = (d) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const inOneHour = new Date(Date.now() + 3600_000);
+  const today = [12, 18, 20].map((h) => at(0, h)).find((d) => d - Date.now() > 90 * 60_000);
+  return [
+    { id: "now", label: "Agora", sub: "Envia em seguida", date: null },
+    { id: "hour", label: "Em 1 hora", sub: `às ${time(inOneHour)}`, date: inOneHour },
+    ...(today ? [{ id: "today", label: "Hoje", sub: `às ${time(today)}`, date: today }] : []),
+    { id: "tomorrow", label: "Amanhã", sub: `às ${time(at(1, 8))}`, date: at(1, 8) },
+    ...(today ? [] : [{ id: "noon", label: "Amanhã", sub: `às ${time(at(1, 12))}`, date: at(1, 12) }]),
+  ];
+}
+
+/** Aprovar e publicar no Match: texto e dados são opcionais; quando e onde são obrigatórios. */
+function openMatchPublish(job, { onDone, onCancel }) {
+  const original = {
+    title: job.title,
+    company: job.company || "",
+    location: job.location || "",
+    tags: (job.job_tags || []).map((t) => t.name).join(", "),
+    text: job.text,
+    image: job.image,
+  };
+  const draft = { ...original };
+  const presets = whenPresets();
+  const chosen = { when: null, groups: new Set(), ig: new Set() };
+  let dest = null;
+  let touched = false; // depois que a pessoa mexe nos destinos, mudar as tags não os remarca
+  let waitText = job.ai_text === "pending";
+
+  const m = openModal(`
+    <div class="modal-head">
+      <div class="mp-title"><span class="mp-thumb" id="mp-thumb"></span><div><h2>Aprovar e publicar</h2><span class="small muted" id="mp-name"></span></div></div>
+      <button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button>
+    </div>
+    <div class="modal-body">
+      <details class="mp-edit" id="mp-edit">
+        <summary><span class="mp-sum"><strong>${icon("edit")}Editar texto e dados</strong><span class="small muted">Opcional</span></span><span class="mp-excerpt" id="mp-excerpt"></span></summary>
+        <div class="mp-fields">
+          <div class="field"><div class="row"><label for="mp-text">Texto da publicação</label><span class="spacer"></span><span class="small muted" id="mp-chars"></span></div>
+            <textarea id="mp-text" rows="10"></textarea>
+            <div class="row mp-tools"><button type="button" class="btn ai sm" id="mp-ai">${icon("sparkles")}Refazer com IA</button>
+              <button type="button" class="btn ghost sm" id="mp-original">${icon("undo")}Texto original</button></div></div>
+          <div class="field"><label for="mp-job">Título / cargo</label><input id="mp-job" type="text" value="${esc(draft.title)}"></div>
+          <div class="grid-2">
+            <div class="field"><label for="mp-company">Empresa</label><input id="mp-company" type="text" value="${esc(draft.company)}"></div>
+            <div class="field"><label for="mp-location">Local</label><input id="mp-location" type="text" value="${esc(draft.location)}"></div>
+          </div>
+          <div class="field"><label for="mp-tags">Tags</label><input id="mp-tags" type="text" value="${esc(draft.tags)}" placeholder="Ex.: Dourados/MS">
+            <span class="hint">Separe por vírgula. Mudar a tag atualiza os destinos marcados.</span></div>
+          <div class="label" style="margin-bottom:6px">Imagem</div>
+          <div class="row mp-image"><input type="file" id="mp-file" accept="image/*" hidden>
+            <button type="button" class="btn secondary sm" data-upload>${icon("upload")}<span id="mp-pick"></span></button>
+            <button type="button" class="btn secondary sm" data-art>${icon("sparkles")}Gerar arte com IA</button></div>
+          <button type="button" class="link-btn" id="mp-full">Abrir o editor completo</button>
+        </div>
+      </details>
+      <div id="mp-notice"></div>
+
+      <section class="mp-block">
+        <h3>${icon("clock")}Quando publicar</h3>
+        <div class="mp-when">
+          ${presets.map((p) => `<label><input type="radio" name="mp-when" value="${p.id}"><span><strong>${p.label}</strong><small>${p.sub}</small></span></label>`).join("")}
+          <label class="wide"><input type="radio" name="mp-when" value="custom"><span><strong>Escolher data e hora</strong></span></label>
+        </div>
+        <input type="datetime-local" id="mp-date" class="hidden" aria-label="Data e hora" value="${toLocalInput(presets[1].date)}" min="${toLocalInput(new Date())}">
+      </section>
+
+      <section class="mp-block">
+        <h3>${icon("send")}Onde publicar</h3>
+        <div id="mp-dest"><div class="small muted">Carregando destinos…</div></div>
+      </section>
+    </div>
+    <div class="modal-foot"><button class="btn block" id="mp-go" disabled></button></div>`,
+    { className: "sheet", onClose: onCancel }
+  );
+  const f = (s) => $(s, m.el);
+  f("#mp-text").value = draft.text;
+
+  // -------------------------------------------------- texto, dados e imagem (opcional)
+  function syncContent() {
+    f("#mp-name").textContent = draft.title;
+    f("#mp-thumb").innerHTML = draft.image ? `<img src="${imgUrl(draft.image)}" alt="">` : icon("library");
+    f("#mp-excerpt").innerHTML = waitText
+      ? `<span class="spin"></span> A IA está escrevendo o texto…`
+      : esc(waToPlain(draft.text).replace(/\s+/g, " ").slice(0, 170)) || "Sem texto";
+    f("#mp-chars").textContent = `${draft.text.length} caracteres`;
+    f("#mp-pick").textContent = draft.image ? "Trocar imagem" : "Enviar imagem";
+    f("#mp-original").hidden = !job.source_caption || draft.text === job.source_caption;
+    f("#mp-notice").innerHTML = waitText
+      ? `<div class="mp-note">A IA ainda está escrevendo o texto desta vaga. <button type="button" class="link-btn" id="mp-skip">Usar o texto original</button></div>`
+      : job.ai_text === "failed" && draft.text === job.source_caption
+      ? `<div class="mp-note warn">A IA não conseguiu escrever o texto (${esc(job.ai_text_error || "erro")}). Está indo o texto original.</div>`
+      : "";
+    f("#mp-skip")?.addEventListener("click", () => {
+      waitText = false;
+      syncContent();
+      syncButton();
+    });
+  }
+  function setText(value) {
+    waitText = false;
+    draft.text = value;
+    f("#mp-text").value = value;
+    syncContent();
+    syncButton();
+  }
+  f("#mp-text").oninput = (e) => {
+    waitText = false;
+    draft.text = e.target.value;
+    syncContent();
+    syncButton();
+  };
+  for (const [id, key] of [["#mp-job", "title"], ["#mp-company", "company"], ["#mp-location", "location"]]) {
+    f(id).oninput = (e) => {
+      draft[key] = e.target.value;
+      if (key === "title") f("#mp-name").textContent = draft.title;
+      syncButton();
+    };
+  }
+  f("#mp-tags").onchange = (e) => {
+    draft.tags = e.target.value;
+    loadDestinations();
+  };
+  f("#mp-original").onclick = () => setText(job.source_caption);
+  f("#mp-ai").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const r = await api("/ai/text", { method: "POST", body: { image: draft.image, text: draft.text, kind: "job" } });
+      setText(r.text);
+    }, "Escrevendo…");
+  function setImage(name) {
+    draft.image = name;
+    syncContent();
+    drawDestinations();
+  }
+  f("#mp-file").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append("image", file);
+    const r = await withBusy(f("[data-upload]"), () => api("/uploads", { method: "POST", form }), "Enviando…");
+    if (r) setImage(r.image);
+  };
+  m.el.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-upload]")) return f("#mp-file").click();
+    const art = e.target.closest("[data-art]");
+    if (!art) return;
+    if (draft.image && !(await confirmDialog({ title: "Substituir imagem?", message: "A imagem atual será trocada por uma arte gerada com IA.", confirm: "Gerar arte" }))) return;
+    const r = await withBusy(art, () => api("/ai/image", { method: "POST", body: { text: draft.text, kind: "job" } }), "Criando a arte…");
+    if (r?.image && m.el.isConnected) {
+      setImage(r.image);
+      toast("Arte criada. Confira antes de publicar.", "success");
+    }
+  });
+  f("#mp-full").onclick = () => {
+    m.close();
+    openJobEditor(job.id);
+  };
+
+  // -------------------------------------------------- destinos
+  async function loadDestinations() {
+    try {
+      dest = await api(`/jobs/${job.id}/destinations?${new URLSearchParams({ tags: draft.tags })}`);
+    } catch (err) {
+      f("#mp-dest").innerHTML = `<div class="mp-note warn">${esc(err.message)}</div>`;
+      return;
+    }
+    if (!touched) {
+      chosen.groups = new Set(dest.groups.filter((g) => g.selected).map((g) => g.jid));
+      chosen.ig = new Set(dest.accounts.filter((a) => a.selected).flatMap((a) => a.formats.map((x) => `${a.id}:${x}`)));
+    }
+    drawDestinations();
+  }
+  const why = (d, all) =>
+    d.matched ? `<span class="mp-why on">${icon("tag")}${esc(d.matched)}</span>`
+    : d.tags.length ? `<span class="mp-why">${icon("tag")}${esc(d.tags.join(", "))}</span>`
+    : all ? `<span class="mp-why">Todas as vagas</span>` : "";
+  function drawDestinations() {
+    if (!dest) return;
+    const tags = draft.tags.split(",").map((t) => t.trim()).filter(Boolean);
+    const synced = [...dest.groups, ...dest.accounts].some((d) => d.matched);
+    const hint = synced
+      ? `Já marcado o que combina com a tag <strong>${esc(tags.join(", "))}</strong>.`
+      : tags.length
+      ? `Nenhum destino usa a tag <strong>${esc(tags.join(", "))}</strong>. Confira onde publicar.`
+      : "Esta vaga não tem tag. Confira onde publicar.";
+    f("#mp-dest").innerHTML = `
+      <p class="small muted" style="margin:0 0 10px">${hint}</p>
+      ${dest.groups.length
+        ? `<div class="mp-list">${dest.groups.map((g) => `
+            <label class="mp-row"><input type="checkbox" data-group="${esc(g.jid)}" ${chosen.groups.has(g.jid) ? "checked" : ""}>
+              <span class="mp-ico zap">${icon("groups")}</span><span class="mp-name"><strong>${esc(g.name)}</strong>${why(g, true)}</span><span class="mp-check">${icon("check")}</span></label>`).join("")}</div>`
+        : `<div class="mp-note warn">Nenhum grupo do WhatsApp ativo para vagas. <a href="#/grupos">Ativar grupos</a></div>`}
+      ${!dest.accounts.length ? "" : !draft.image
+        ? `<div class="mp-note">O Instagram exige imagem. <span class="row"><button type="button" class="btn secondary sm" data-upload>${icon("upload")}Enviar imagem</button><button type="button" class="btn secondary sm" data-art>${icon("sparkles")}Gerar arte com IA</button></span></div>`
+        : `<div class="mp-list">${dest.accounts.map((a) => `
+            <div class="mp-row ig"><span class="mp-ico insta">${icon("instagram")}</span><span class="mp-name"><strong>@${esc(a.username)}</strong>${why(a, a.selected)}</span>
+              <span class="chips">${Object.entries(IG_FORMATS).map(([x, l]) => `<label class="chip"><input type="checkbox" data-ig="${esc(a.id)}:${x}" ${chosen.ig.has(`${a.id}:${x}`) ? "checked" : ""}><span>${l}</span></label>`).join("")}</span></div>`).join("")}</div>`}
+      ${dest.accounts.some((a) => a.auto) ? `<p class="small muted" style="margin:8px 0 0">A vaga vai só para o que estiver marcado aqui: a automação do Instagram não a publica de novo.</p>` : ""}`;
+    $$("[data-group]", m.el).forEach((c) => (c.onchange = () => toggle(chosen.groups, c.dataset.group, c.checked)));
+    $$("[data-ig]", m.el).forEach((c) => (c.onchange = () => toggle(chosen.ig, c.dataset.ig, c.checked)));
+    syncButton();
+  }
+  function toggle(set, key, on) {
+    touched = true;
+    if (on) set.add(key);
+    else set.delete(key);
+    syncButton();
+  }
+
+  // -------------------------------------------------- quando e confirmação
+  $$("[name=mp-when]", m.el).forEach((r) => (r.onchange = () => {
+    chosen.when = r.value;
+    f("#mp-date").classList.toggle("hidden", r.value !== "custom");
+    syncButton();
+  }));
+  f("#mp-date").oninput = syncButton;
+  function whenDate() {
+    if (chosen.when === "custom") return new Date(f("#mp-date").value);
+    if (chosen.when === "hour") return new Date(Date.now() + 3600_000);
+    return presets.find((p) => p.id === chosen.when)?.date ?? null;
+  }
+  function targets() {
+    return { groups: [...chosen.groups], ig: draft.image ? [...chosen.ig] : [] };
+  }
+  function syncButton() {
+    const { groups, ig } = targets();
+    const n = groups.length + ig.length;
+    const date = whenDate();
+    const missing = !draft.title.trim() ? "Informe o título da vaga"
+      : !draft.text.trim() && !draft.image ? "Escreva o texto ou envie uma imagem"
+      : waitText ? "Aguardando o texto da IA…"
+      : !chosen.when ? "Escolha quando publicar"
+      : date && Number.isNaN(date.getTime()) ? "Escolha a data e a hora"
+      : !n ? "Escolha onde publicar" : "";
+    const go = f("#mp-go");
+    const where = `${n} destino${n === 1 ? "" : "s"}`;
+    const day = date && !missing ? date.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+    go.disabled = Boolean(missing);
+    go.innerHTML = missing ? esc(missing) : date ? `${icon("calendar")}Agendar em ${where} · ${day}` : `${icon("send")}Publicar agora em ${where}`;
+  }
+  f("#mp-go").onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      const { groups, ig } = targets();
+      const date = whenDate();
+      // As edições são salvas primeiro; a aprovação acontece junto com a publicação, então um erro não deixa a vaga pela metade.
+      if (Object.keys(original).some((k) => draft[k] !== original[k])) {
+        await api(`/jobs/${job.id}`, { method: "PUT", body: { ...draft, status: "review" } });
+        Object.assign(original, draft);
+      }
+      await api("/posts", {
+        method: "POST",
+        body: {
+          job_id: job.id,
+          approve: true,
+          text: draft.text, // exatamente o que está na tela, mesmo que a IA termine nesse meio-tempo
+          group_jids: groups,
+          instagram: ig.map((key) => ({ account_id: key.slice(0, key.lastIndexOf(":")), format: key.slice(key.lastIndexOf(":") + 1) })),
+          scheduled_at: date ? date.toISOString() : null,
+        },
+      });
+      m.close(true);
+      toast(date ? `Agendada para ${fmtDate(date)}.` : "Publicando. Acompanhe no histórico.", "success");
+      onDone();
+    }, "Publicando…");
+
+  // Texto ainda na fila da IA: preenche quando chegar, se ninguém tiver editado
+  (async function waitForText() {
+    while (waitText && m.el.isConnected) {
+      await new Promise((r) => setTimeout(r, 2500));
+      const fresh = await api(`/jobs/${job.id}`).catch(() => null);
+      if (!fresh || !waitText || fresh.ai_text === "pending") continue;
+      Object.assign(job, { text: fresh.text, company: fresh.company, location: fresh.location, ai_text: fresh.ai_text, ai_text_error: fresh.ai_text_error });
+      for (const [id, key] of [["#mp-company", "company"], ["#mp-location", "location"]]) {
+        if (draft[key] !== original[key]) continue;
+        draft[key] = original[key] = fresh[key] || "";
+        f(id).value = draft[key];
+      }
+      original.text = fresh.text;
+      setText(fresh.text);
+    }
+  })();
+
+  syncContent();
+  syncButton();
+  loadDestinations();
+}
+
 // ------------------------------------------------------------------ publicar / editar agendamento
 const IG_FORMATS = { feed: "Feed", story: "Story", reel: "Reels" };
 
@@ -1316,13 +2022,14 @@ const groupTags = (g) =>
   `${g.enabled ? '<span class="gtag">Vagas</span>' : ""}${g.offers_enabled ? '<span class="gtag offer">Achadinhos</span>' : ""}`;
 
 async function openPublish({ jobId, post }) {
-  let job, groups, settings, accounts;
+  let job, groups, settings, accounts, dest;
   try {
-    [job, groups, settings, accounts] = await Promise.all([
+    [job, groups, settings, accounts, dest] = await Promise.all([
       jobId ? api(`/jobs/${jobId}`) : Promise.resolve(null),
       api("/groups"),
       loadSettings(),
       api("/instagram/accounts").catch(() => []),
+      jobId ? api(`/jobs/${jobId}/destinations`).catch(() => null) : Promise.resolve(null),
     ]);
   } catch (err) {
     return toast(err.message, "error");
@@ -1337,11 +2044,15 @@ async function openPublish({ jobId, post }) {
   const isOffer = contentKind === "offer";
   const waTargets = editing ? post.targets.filter((t) => t.channel !== "instagram") : [];
   const igTargets = editing ? post.targets.filter((t) => t.channel === "instagram") : [];
-  // Achadinhos vêm com os grupos de achadinhos marcados; vagas e posts, com os grupos de vagas.
-  const forKind = (g) => Boolean(isOffer ? g.offers_enabled : g.enabled);
+  // Achadinhos vêm com os grupos de achadinhos marcados; posts, com os grupos de vagas; vagas, com os que
+  // combinam com as tags dela (grupo sem tag recebe todas).
+  const byTag = contentKind === "job" && dest ? new Set(dest.groups.filter((g) => g.selected).map((g) => g.jid)) : null;
+  const forKind = (g) => (byTag ? byTag.has(g.jid) : Boolean(isOffer ? g.offers_enabled : g.enabled));
   const selected = new Set(editing ? waTargets.map((t) => t.group_jid) : groups.filter(forKind).map((g) => g.jid));
   // No modo de edição, mostra também grupos já escolhidos que foram desativados depois.
-  const choices = groups.filter((g) => g.enabled || g.offers_enabled || selected.has(g.jid));
+  const choices = groups
+    .filter((g) => g.enabled || g.offers_enabled || selected.has(g.jid))
+    .sort((a, b) => selected.has(b.jid) - selected.has(a.jid)); // os já marcados ficam à vista
   const igSelected = new Set(igTargets.map((t) => `${t.ig_account_id}:${t.ig_format}`));
   const igChoices = accounts.filter((a) => a.enabled || igTargets.some((t) => t.ig_account_id === a.id));
   const draft = {
@@ -1384,12 +2095,12 @@ async function openPublish({ jobId, post }) {
             <input type="datetime-local" id="pwhen" value="${toLocalInput(editing ? post.scheduled_at : defaultWhen)}" min="${toLocalInput(new Date())}">
           </div>
 
-          <div class="dest-head"><span class="label">${icon("groups")}WhatsApp · grupos (${choices.length})</span><span class="spacer"></span>
+          <div class="dest-head"><span class="label">${icon("groups")}WhatsApp (${choices.length})</span><span class="spacer"></span>
             ${choices.length ? `<button class="btn ghost sm" id="all">Marcar todos</button><button class="btn ghost sm" id="none">Limpar</button>` : ""}</div>
           ${choices.length
             ? `<div class="group-picker">${choices.map((g) => `
                 <label><input type="checkbox" data-wa value="${esc(g.jid)}" ${selected.has(g.jid) ? "checked" : ""}>
-                <span style="flex:1">${esc(g.name)}</span>${groupTags(g)}${g.size ? `<span class="small muted">${g.size} membros</span>` : ""}</label>`).join("")}</div>
+                <span style="flex:1">${esc(g.name)}</span>${groupTags(g)}${g.size ? `<span class="small muted members">${fmtInt(g.size)} membros</span>` : ""}</label>`).join("")}</div>
               ${isOffer && !groups.some((g) => g.offers_enabled) ? `<p class="small muted" style="margin:6px 0 0">Dica: marque os grupos de achadinhos em <a href="#/grupos" data-close>Grupos do WhatsApp</a> para eles virem selecionados.</p>` : ""}`
             : `<div class="card card-pad small" style="background:var(--warn-50);border-color:#fde68a">Nenhum grupo ativo. <a href="#/grupos" data-close>Sincronize e ative os grupos</a> para publicar no WhatsApp.</div>`}
 
@@ -1563,15 +2274,15 @@ function postRow(p, history) {
     <article class="card post">
       <div class="post-thumb">${p.image && p.send_image ? `<img src="${imgUrl(p.image)}" alt="" loading="lazy">` : icon("send")}</div>
       <div style="min-width:0">
-        <div class="row" style="gap:8px"><h3>${esc(p.job_title)}</h3><span class="badge ${cls}">${label}</span>${p.kind === "post" ? '<span class="badge">Post</span>' : ""}${p.auto ? `<span class="badge info" title="Criada pela automação do Instagram">${smallIcon("bolt")}Automática</span>` : ""}</div>
+        <div class="post-head"><h3>${esc(p.job_title)}</h3><span class="badge ${cls}">${label}</span>${p.kind === "post" ? '<span class="badge">Post</span>' : ""}${p.auto ? `<span class="badge info" title="Criada pela automação do Instagram">${smallIcon("bolt")}Automática</span>` : ""}</div>
         <div class="post-when">${history
           ? `${p.status === "canceled" ? "Cancelada em" : "Concluída em"} ${fmtDate(p.finished_at || p.scheduled_at)}`
           : `${icon("calendar").replace("<svg", '<svg width="14" height="14" style="vertical-align:-2px"')} ${fmtDate(p.scheduled_at)} <span class="muted" style="font-weight:500">(${esc(fmtRelative(p.scheduled_at))})</span>`}</div>
-        <div class="post-text">${esc(p.text)}</div>
+        <div class="post-text">${esc(waToPlain(p.text || "").replace(/\s+/g, " "))}</div>
         <div class="post-targets">${p.targets.map((t) => targetBadge(t, history)).join("")}</div>
         ${!history ? p.targets.filter((t) => t.status === "pending" && t.error).map((t) => `<div class="small" style="color:var(--info);margin-top:4px">${esc(t.group_name)}: ${esc(t.error)}</div>`).join("") : ""}
         ${history && failed.length ? failed.map((t) => `<div class="target-error"><strong>${esc(t.group_name)}:</strong> ${esc(t.error)}</div>`).join("") : ""}
-        <div class="small muted" style="margin-top:6px">${p.created_by_name ? `Por ${esc(p.created_by_name)}` : ""}</div>
+        ${p.created_by_name ? `<div class="small muted" style="margin-top:6px">Por ${esc(p.created_by_name)}</div>` : ""}
       </div>
       <div class="post-actions">
         ${p.status === "scheduled" ? `
@@ -1683,6 +2394,7 @@ async function renderOffers(view) {
         </div>`
       : ""}
     <div id="of-box"></div>`;
+  showActiveTab(view);
   $$("[data-oftab]", view).forEach((b) => (b.onclick = () => {
     offerState.tab = b.dataset.oftab;
     renderOffers(view);
@@ -2281,9 +2993,10 @@ async function renderGroups(view) {
       return;
     }
     box.innerHTML = `<div class="list">${groups.map((g) => `
-      <div class="list-item">
+      <div class="list-item group-item">
         <div class="avatar">${esc((g.name || "?").trim().charAt(0).toUpperCase())}</div>
-        <div class="grow"><div class="title">${esc(g.name)}</div><div class="small muted">${g.size ? `${g.size} membros · ` : ""}${esc(g.jid)}</div></div>
+        <div class="grow"><div class="title">${esc(g.name)}</div><div class="small muted">${g.size ? `${fmtInt(g.size)} membros` : ""}<span class="group-id">${g.size ? " · " : ""}${esc(g.jid)}</span></div>
+          ${g.enabled ? `<div class="src-tags">${g.tags ? g.tags.split(",").map((t) => tagChip(t)).join("") : `<span class="small muted">Recebe todas as vagas</span>`}<button type="button" class="link-btn small" data-gtags="${esc(g.jid)}">${g.tags ? "Editar tags" : "Escolher tags"}</button></div>` : ""}</div>
         <button class="btn ghost sm" data-test="${esc(g.jid)}" title="Enviar mensagem de teste">Testar</button>
         <div class="group-flags">
           <label class="flag" title="Recebe vagas e outros posts"><span>Vagas</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="enabled" ${g.enabled ? "checked" : ""}><span></span></span></label>
@@ -2294,9 +3007,28 @@ async function renderGroups(view) {
       const offers = c.dataset.flag === "offers_enabled";
       try {
         await api(`/groups/${encodeURIComponent(c.dataset.jid)}`, { method: "PUT", body: { [c.dataset.flag]: c.checked } });
+        if (!offers) render(await api("/groups"));
         toast(c.checked ? (offers ? "Grupo vai receber achadinhos." : "Grupo ativado para vagas e posts.") : offers ? "Grupo não recebe mais achadinhos." : "Grupo desativado para vagas e posts.", "success");
       } catch (err) {
         c.checked = !c.checked;
+        toast(err.message, "error");
+      }
+    }));
+    $$("[data-gtags]", box).forEach((b) => (b.onclick = async () => {
+      const g = groups.find((x) => x.jid === b.dataset.gtags);
+      const all = await api("/tags").catch(() => []);
+      const names = await tagDialog({
+        title: `Tags de ${g.name}`,
+        intro: "Ao publicar, este grupo já vem marcado nas vagas que têm uma destas tags. Sem tags, vem marcado em todas.",
+        initial: g.tags ? g.tags.split(",") : [],
+        suggestions: all.map((t) => t.name),
+      });
+      if (!names) return;
+      try {
+        await api(`/groups/${encodeURIComponent(g.jid)}`, { method: "PUT", body: { tags: names } });
+        toast("Tags do grupo salvas.", "success");
+        render(await api("/groups"));
+      } catch (err) {
         toast(err.message, "error");
       }
     }));
@@ -2456,6 +3188,7 @@ async function renderInstagram(view) {
       </div>
     </div>
     <div id="ig-tab"></div>`;
+  showActiveTab(view);
   $$("[data-igtab]", view).forEach((b) => (b.onclick = () => {
     igState.tab = b.dataset.igtab;
     renderInstagram(view);
@@ -2484,7 +3217,7 @@ async function renderIgPublish(view, data, s, reload) {
           <p class="muted small" style="margin:0 0 6px">Contas profissionais do Instagram ligadas às Páginas do seu token. Ative as que podem receber publicações; elas aparecem no botão <strong>Publicar</strong> de vagas e posts, com Feed, Story e Reels.</p>
         </div>
         <div class="list">${data.accounts.length ? data.accounts.map((a) => `
-          <div class="list-item" style="align-items:flex-start">
+          <div class="list-item acc-item">
             ${a.picture_url ? `<img class="avatar" src="${esc(a.picture_url)}" alt="">` : `<div class="avatar ig">${icon("instagram")}</div>`}
             <div class="grow">
               <div class="title"><a href="https://instagram.com/${esc(a.username)}" target="_blank" rel="noopener">@${esc(a.username)}</a>${a.page_name ? ` <span class="muted small" style="font-weight:500" title="Página do Facebook ligada">· ${esc(a.page_name)}</span>` : ""}</div>
@@ -2655,7 +3388,7 @@ async function renderIgImport(view, data, s, reload) {
     `<select id="ig-${key}" name="${key}">${options.map(([v, l]) => `<option value="${v}" ${String(s[key].value) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 
   view.innerHTML = `
-    ${!data.configured ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Conexão com a Meta pendente.</strong> Preencha o token e o ID da sua conta comercial ao lado para começar a importar.</div>` : ""}
+    ${!data.configured ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Conexão com a Meta pendente.</strong> Preencha o token e o ID da sua conta comercial em <strong>Conexão com a Meta</strong> para começar a importar.</div>` : ""}
     <div class="ig-grid">
       <section class="card">
         <div class="card-pad" style="padding-bottom:10px">
@@ -2685,7 +3418,7 @@ async function renderIgImport(view, data, s, reload) {
           </div>` : ""}
         </div>
         <div class="list" id="sources">${data.sources.length ? data.sources.map((src) => `
-          <div class="list-item" style="align-items:flex-start" data-src-row="${src.id}" data-src-tags="${src.tags.map((t) => t.id).join(",")}">
+          <div class="list-item src-item" data-src-row="${src.id}" data-src-tags="${src.tags.map((t) => t.id).join(",")}">
             <input type="checkbox" class="src-sel" data-select="${src.id}" aria-label="Selecionar @${esc(src.username)}" title="Selecionar para aplicar tags em vários perfis">
             <div class="avatar ig">${icon("instagram")}</div>
             <div class="grow">
@@ -3188,14 +3921,14 @@ async function renderCosts(view) {
       <button class="btn secondary sm" id="save-rate">Aplicar</button>
     </div>
     <div class="stats">
-      <div class="card stat"><div class="num money">${money(c.totals.today.cost)}</div><div class="lbl">Hoje · ${fmtInt(c.totals.today.calls)} chamada(s)</div></div>
-      <div class="card stat"><div class="num money">${money(c.totals.month.cost)}</div><div class="lbl">Neste mês · ${fmtInt(c.totals.month.calls)} chamada(s)</div></div>
-      <div class="card stat"><div class="num money">${money(c.totals.period.cost)}</div><div class="lbl">Últimos ${c.days} dias · ${fmtInt(c.totals.period.calls)} chamada(s)</div></div>
+      <div class="card stat"><div class="num money">${money(c.totals.today.cost)}</div><div class="lbl">Hoje · ${plural(c.totals.today.calls, "chamada", "chamadas")}</div></div>
+      <div class="card stat"><div class="num money">${money(c.totals.month.cost)}</div><div class="lbl">Neste mês · ${plural(c.totals.month.calls, "chamada", "chamadas")}</div></div>
+      <div class="card stat"><div class="num money">${money(c.totals.period.cost)}</div><div class="lbl">Últimos ${c.days} dias · ${plural(c.totals.period.calls, "chamada", "chamadas")}</div></div>
       <div class="card stat"><div class="num money">${money(c.projection30)}</div><div class="lbl">Projeção para 30 dias no ritmo da última semana · média ${fmtUsd(c.averagePerCall)} por chamada</div></div>
     </div>
 
     <section class="card card-pad" style="margin-bottom:20px">
-      <div class="section-title"><h2>Gasto por dia</h2><span class="small muted">Total desde o início: ${fmtUsd(c.totals.all.cost)} em ${fmtInt(c.totals.all.calls)} chamada(s)</span></div>
+      <div class="section-title"><h2>Gasto por dia</h2><span class="small muted">Total desde o início: ${fmtUsd(c.totals.all.cost)} em ${plural(c.totals.all.calls, "chamada", "chamadas")}</span></div>
       ${max > 0
         ? `<div class="bars">${c.series.map((d) => `<div class="bar" title="${esc(new Date(`${d.day}T12:00:00`).toLocaleDateString("pt-BR"))}: ${esc(fmtUsd(d.cost))} · ${d.calls} chamada(s)"><span style="height:${Math.max(d.cost > 0 ? 3 : 0, (d.cost / max) * 100)}%"></span></div>`).join("")}</div>
            <div class="bars-axis"><span>${esc(new Date(`${c.series[0].day}T12:00:00`).toLocaleDateString("pt-BR"))}</span><span>Hoje</span></div>`

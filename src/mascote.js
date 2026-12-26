@@ -5,6 +5,7 @@ import { textHash, findDuplicate } from "./importer.js";
 import { saveImage, imageHash, imageSize, enhanceBuffer } from "./services/images.js";
 import { findJobImage } from "./services/pageimage.js";
 import { addJobTags, removeUnusedTags } from "./tags.js";
+import { requestAutoText } from "./autotext.js";
 
 /**
  * Vagas do Mascote: o workflow "Muse Captador de Vagas" (n8n) encontra vagas em outras fontes
@@ -109,7 +110,7 @@ function itemKey(v) {
   return crypto.createHash("sha1").update(base).digest("hex");
 }
 
-/** Texto inicial da publicação (pode ser refeito com a IA na revisão). */
+/** Texto original da vaga: fica até a IA escrever a publicação (autotext.js) e serve para restaurar depois. */
 export function composeText(v) {
   const lines = [`*${v.titulo}*`];
   if (v.empresa) lines.push(`🏢 ${v.empresa}`);
@@ -189,6 +190,7 @@ export async function importItem(raw) {
     return id;
   })();
   if (!jobId) return { ...already, job_id: db.prepare("SELECT job_id FROM mascote_items WHERE key = ?").get(key)?.job_id ?? null };
+  requestAutoText(jobId);
   return { status: "imported", job_id: jobId, title: v.titulo, image: Boolean(image), ...(dup ? { detail: `Possível duplicata da vaga #${dup.id}.` } : {}) };
 }
 

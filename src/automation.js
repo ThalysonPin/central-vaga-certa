@@ -61,6 +61,40 @@ export function accountAccepts(account, tagNames) {
   return parseTagNames(account.auto_tags).some((wanted) => tagNames.some((name) => sameTag(wanted, name)));
 }
 
+/**
+ * Destinos já marcados ao publicar uma vaga, pela mesma regra de tags da automação: destino com tags só
+ * recebe vagas com uma delas; sem tags, recebe todas. Contas do Instagram sem filtro de tags só vêm
+ * marcadas com a automação ligada (nas outras, a escolha é sempre manual).
+ */
+export function suggestDestinations(tagNames) {
+  const match = (value) => parseTagNames(value).find((wanted) => tagNames.some((name) => sameTag(wanted, name)));
+  const groups = db
+    .prepare("SELECT * FROM wa_groups WHERE enabled = 1 ORDER BY name COLLATE NOCASE")
+    .all()
+    .map((g) => {
+      const tag = match(g.tags);
+      return { jid: g.jid, name: g.name, size: g.size, tags: parseTagNames(g.tags), selected: !g.tags || Boolean(tag), matched: tag || null };
+    });
+  const accounts = db
+    .prepare("SELECT * FROM ig_accounts WHERE enabled = 1 ORDER BY username COLLATE NOCASE")
+    .all()
+    .map((a) => {
+      const byTag = a.auto_scope === "tags";
+      const tag = byTag ? match(a.auto_tags) : null;
+      return {
+        id: a.id,
+        username: a.username,
+        picture_url: a.picture_url,
+        tags: byTag ? parseTagNames(a.auto_tags) : [],
+        formats: parseFormats(a.auto_formats),
+        auto: Boolean(a.auto_enabled),
+        selected: byTag ? Boolean(tag) : Boolean(a.auto_enabled),
+        matched: tag || null,
+      };
+    });
+  return { groups, accounts };
+}
+
 /** Coloca a vaga na fila automática das contas configuradas. Retorna as publicações criadas. */
 export function queueAutoPosts(jobId) {
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(jobId);

@@ -215,6 +215,8 @@ CREATE TABLE IF NOT EXISTS offer_links (
 `);
 // Grupos: além de vagas/posts (enabled), podem receber achadinhos
 addColumn("wa_groups", "offers_enabled", "INTEGER NOT NULL DEFAULT 0");
+// Tags do grupo (nomes separados por vírgula): só vagas com uma delas já vêm marcadas para ele. Vazio = todas.
+addColumn("wa_groups", "tags", "TEXT NOT NULL DEFAULT ''");
 addColumn("offers", "photo", "TEXT"); // foto enviada nas ofertas manuais (base para a arte com preço)
 addColumn("offers", "description", "TEXT"); // descrição curta do produto (Lomadee)
 // Produtos da Lomadee que já viraram post pronto: não são sugeridos de novo por um tempo, mesmo se descartados
@@ -270,6 +272,10 @@ addColumn("jobs", "source_name", "TEXT"); // fonte (ex.: Facebook)
 addColumn("jobs", "source_origin", "TEXT"); // origem descrita pelo captador (ex.: perfil ou grupo)
 addColumn("jobs", "source_city", "TEXT"); // cidade informada na captação
 addColumn("jobs", "source_image_url", "TEXT"); // link da imagem original
+// Texto escrito pela IA assim que a vaga chega: pending (na fila) | done | failed; vazio = não se aplica
+addColumn("jobs", "ai_text", "TEXT");
+addColumn("jobs", "ai_text_error", "TEXT");
+addColumn("jobs", "ai_text_tries", "INTEGER NOT NULL DEFAULT 0");
 db.exec(`
 -- Cada vaga recebida fica registrada com o payload completo: impede importar a mesma vaga duas vezes,
 -- mesmo que ela seja excluída depois.

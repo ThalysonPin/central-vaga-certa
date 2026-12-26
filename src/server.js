@@ -20,6 +20,7 @@ import mascoteRoutes, { inbound as mascoteInbound } from "./routes/mascote.js";
 import { startImporter } from "./importer.js";
 import { startWatchdog } from "./watchdog.js";
 import { startReadyPosts } from "./lomadee.js";
+import { startAutoText } from "./autotext.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
 const app = express();
@@ -105,4 +106,5 @@ app.listen(PORT, () => {
   startImporter();
   startWatchdog();
   startReadyPosts();
+  startAutoText();
 });

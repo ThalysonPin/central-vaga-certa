@@ -6,6 +6,7 @@ import { SETTINGS, publicSettings, setSetting } from "../settings.js";
 import { connectionState, fetchGroups, sendText } from "../services/evolution.js";
 import { parseMoney } from "../offers.js";
 import { parseKeywords } from "../lomadee.js";
+import { parseTagNames } from "../tags.js";
 import { normalizePhone, sendTestAlert, watchdogStatus } from "../watchdog.js";
 
 const router = Router();
@@ -139,12 +140,13 @@ router.post("/groups/sync", async (req, res) => {
 });
 
 router.put("/groups/:jid", (req, res) => {
-  // enabled = recebe vagas e posts; offers_enabled = recebe achadinhos
+  // enabled = recebe vagas e posts; offers_enabled = recebe achadinhos; tags = quais vagas já vêm marcadas para ele
   const group = db.prepare("SELECT * FROM wa_groups WHERE jid = ?").get(req.params.jid);
   if (!group) return res.status(404).json({ error: "Grupo não encontrado." });
   const flag = (key) => (key in (req.body || {}) ? (req.body[key] ? 1 : 0) : group[key]);
-  db.prepare("UPDATE wa_groups SET enabled = ?, offers_enabled = ? WHERE jid = ?").run(flag("enabled"), flag("offers_enabled"), group.jid);
-  res.json({ ok: true });
+  const tags = "tags" in (req.body || {}) ? parseTagNames(req.body.tags).join(",") : group.tags;
+  db.prepare("UPDATE wa_groups SET enabled = ?, offers_enabled = ?, tags = ? WHERE jid = ?").run(flag("enabled"), flag("offers_enabled"), tags, group.jid);
+  res.json({ ok: true, tags });
 });
 
 router.post("/groups/:jid/test", async (req, res) => {

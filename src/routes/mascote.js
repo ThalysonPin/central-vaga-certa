@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db } from "../db.js";
 import { getSetting, SETTINGS } from "../settings.js";
+import { autoTextStatus, requestAutoText } from "../autotext.js";
 import { checkMascoteToken, fetchJobImage, ingest, mascoteToken, newMascoteToken, recentItems } from "../mascote.js";
 
 // Entrada pública: o n8n entrega aqui as vagas captadas (protegida pelo token do Mascote).
@@ -53,6 +54,14 @@ router.post("/mascote/token", (req, res) => {
     return res.status(409).json({ error: "O token está definido na variável MASCOTE_TOKEN do servidor. Troque por lá." });
   }
   res.json({ token: newMascoteToken() });
+});
+
+// Vagas em revisão que ainda estão com o texto original (chegaram antes do texto automático ou a IA falhou)
+router.get("/mascote/texts", (req, res) => res.json(autoTextStatus()));
+
+router.post("/mascote/texts", (req, res) => {
+  const queued = requestAutoText(req.body?.job_id ? Number(req.body.job_id) : null);
+  res.json({ queued, ...autoTextStatus() });
 });
 
 // Tenta de novo baixar a imagem original (o editor mostra e o administrador salva).

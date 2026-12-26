@@ -3,6 +3,8 @@ import { db, nowIso } from "../db.js";
 import { imagePath, deleteImageIfUnused } from "../services/images.js";
 import { triggerScheduler, finalText } from "../scheduler.js";
 import { IG_FORMATS, igCaption } from "../services/igpublish.js";
+import { suggestDestinations } from "../automation.js";
+import { attachTags, parseTagNames } from "../tags.js";
 
 const router = Router();
 
@@ -81,6 +83,15 @@ router.get("/posts", (req, res) => {
   res.json(loadPosts("WHERE p.status IN ('scheduled','sending')", []));
 });
 
+// Destinos da vaga com os que combinam com as tags dela já marcados. "tags" simula tags ainda não salvas.
+router.get("/jobs/:id/destinations", (req, res) => {
+  const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(req.params.id);
+  if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
+  const { job_tags, source_tags } = attachTags([job])[0];
+  const own = req.query.tags === undefined ? job_tags.map((t) => t.name) : parseTagNames(req.query.tags);
+  res.json(suggestDestinations([...own, ...source_tags.map((t) => t.name)]));
+});
+
 router.post("/posts/preview", (req, res) => {
   const text = req.body?.text || "";
   const kind = ["offer", "post"].includes(req.body?.kind) ? req.body.kind : "job";
@@ -91,12 +102,13 @@ router.post("/posts", (req, res) => {
   const body = req.body || {};
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(body.job_id);
   if (!job) return res.status(404).json({ error: "Conteúdo não encontrado na biblioteca." });
-  // Post pronto da Lomadee: publicar já é a aprovação dele.
-  const readyOffer = job.kind === "offer" && job.status === "review";
-  if (job.status === "review" && !readyOffer) {
+  // Post pronto da Lomadee: publicar já é a aprovação dele. No Match, "approve" aprova e publica de uma vez;
+  // os destinos foram escolhidos ali, então a vaga não entra também na fila automática do Instagram.
+  const approving = job.status === "review" && (job.kind === "offer" || body.approve === true);
+  if (job.status === "review" && !approving) {
     return res.status(409).json({ error: "Esta vaga ainda não foi revisada. Aprove-a antes de publicar." });
   }
-  if (job.status !== "active" && !readyOffer) {
+  if (job.status !== "active" && !approving) {
     return res.status(409).json({
       error:
         job.kind === "post"
@@ -130,7 +142,7 @@ router.post("/posts", (req, res) => {
       )
       .run(job.id, job.title, text, image, sendImage ? 1 : 0, schedule.iso, req.admin.id, job.kind, cleanCaption(body.ig_caption));
     insertTargets(info.lastInsertRowid, groups, ig);
-    if (readyOffer) db.prepare("UPDATE jobs SET status = 'active', updated_at = ? WHERE id = ?").run(nowIso(), job.id);
+    if (approving) db.prepare("UPDATE jobs SET status = 'active', updated_at = ? WHERE id = ?").run(nowIso(), job.id);
     if (body.save_text_to_job && text !== job.text) {
       db.prepare("UPDATE jobs SET text = ?, updated_at = ? WHERE id = ?").run(text, nowIso(), job.id);
     }
