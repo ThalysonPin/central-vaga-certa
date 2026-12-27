@@ -41,6 +41,8 @@ const ICONS = {
   tag: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13v1M15 13v1M9.5 17h5M2 13v2M22 13v2"/><circle cx="12" cy="3.5" r="1"/>',
+  logout: '<path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>',
   back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
   skip: '<path d="M4 17v-4a5 5 0 0 1 5-5h11"/><path d="M16 4l4 4-4 4"/>',
   cards: '<rect x="8" y="3" width="12" height="16" rx="2.5"/><path d="M8 6.5L5.4 7.2a2 2 0 0 0-1.4 2.4l2.6 9.6a2 2 0 0 0 2.4 1.4L12 19.8"/>',
@@ -49,7 +51,8 @@ const ICONS = {
 const icon = (name) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 
-const LOGO = `<span class="logo-mark"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#facc15" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
+// V de vaga que também é o check de certa; o ponto forma uma pessoa. O mesmo desenho está em public/logo.svg
+const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="17" fill="#ea580c"/><path d="M16 30l12.5 17L49 21" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="29" cy="20.5" r="5.5" fill="#fff"/></svg><span><span class="logo-pre">Central</span> <strong>Vaga Certa</strong></span>`;
 
 const fmtDate = (iso) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -292,7 +295,7 @@ async function renderJobSchedules(box, jobId, { onChange } = {}) {
     ? posts.map((p) => `
         <div class="sched-item">
           <div class="grow">
-            <div class="sched-when">${icon("calendar")}${esc(fmtDate(p.scheduled_at))} <span class="muted">(${esc(fmtRelative(p.scheduled_at))})</span>${p.status === "sending" ? ' <span class="badge info">Enviando</span>' : ""}${p.auto ? ' <span class="badge info">Automática</span>' : ""}</div>
+            <div class="sched-when">${icon("calendar")}${esc(fmtDate(p.scheduled_at))} <span class="muted">(${esc(fmtRelative(p.scheduled_at))})</span>${p.status === "sending" ? ' <span class="badge">Enviando</span>' : ""}${p.auto ? ' <span class="badge">Automática</span>' : ""}</div>
             <div class="small muted">${p.targets.map((t) => esc(t.group_name)).join(", ")}</div>
           </div>
           ${p.status === "scheduled" ? `
@@ -381,21 +384,30 @@ function openModal(html, { narrow = false, className = narrow ? "sheet" : "", on
 const state = { admin: null, settings: null };
 
 const ROUTES = {
-  painel: { title: "Painel", icon: "home", render: renderDashboard },
-  vagas: { title: "Biblioteca de vagas", icon: "library", render: (view) => renderLibrary(view, "job") },
+  painel: { title: "Painel", icon: "home", add: "Nova vaga", render: renderDashboard },
+  vagas: { title: "Biblioteca de vagas", icon: "library", add: "Nova vaga", render: (view) => renderLibrary(view, "job") },
   mascote: { title: "Vagas do Mascote", icon: "bot", render: (view) => renderLibrary(view, "job", { origin: "mascote" }) },
   match: { title: "Match", icon: "cards", parent: "mascote", render: renderMatch }, // aberto a partir de Vagas do Mascote
-  posts: { title: "Outros posts", icon: "megaphone", render: (view) => renderLibrary(view, "post") },
+  posts: { title: "Outros posts", icon: "megaphone", add: "Novo post", render: (view) => renderLibrary(view, "post") },
   modelos: { title: "Modelos de IA", icon: "sparkles", render: renderTemplates },
-  achadinhos: { title: "Achadinhos", icon: "bag", render: renderOffers },
+  achadinhos: { title: "Achadinhos", icon: "bag", add: "Nova oferta", render: renderOffers },
   instagram: { title: "Instagram", icon: "instagram", render: renderInstagram },
-  agendamentos: { title: "Agendamentos", icon: "clock", render: renderScheduled },
+  agendamentos: { title: "Agendamentos", icon: "clock", add: "Nova vaga", render: renderScheduled },
   historico: { title: "Histórico de envios", icon: "history", render: renderHistory },
   grupos: { title: "Grupos do WhatsApp", icon: "groups", render: renderGroups },
   custos: { title: "Custos de IA", icon: "coins", render: renderCosts },
   configuracoes: { title: "Configurações", icon: "settings", render: renderSettings },
   administradores: { title: "Administradores", icon: "users", render: renderAdmins },
 };
+// Menu em grupos, na ordem do trabalho: conteúdo, envio, canais e sistema
+const NAV = [
+  ["", ["painel"]],
+  ["Conteúdo", ["vagas", "mascote", "posts", "achadinhos", "modelos"]],
+  ["Envios", ["agendamentos", "historico"]],
+  ["Canais", ["grupos", "instagram"]],
+  ["Sistema", ["custos", "configuracoes", "administradores"]],
+];
+const NAV_BADGES = { vagas: ["review-badge", "Vagas aguardando revisão"], mascote: ["mascote-badge", "Vagas do Mascote aguardando revisão"] };
 
 function currentRoute() {
   const key = location.hash.replace(/^#\/?/, "").split("?")[0];
@@ -425,9 +437,10 @@ async function boot() {
 function renderAuth(setup = false) {
   $("#modal-root").innerHTML = "";
   document.body.style.overflow = "";
+  document.title = "Entrar · Central Vaga Certa";
   $("#app").innerHTML = `
     <div class="auth"><div class="card">
-      <div class="logo">${LOGO}<div><strong>Central Vaga Certa</strong><span>Painel administrativo</span></div></div>
+      <div class="logo">${LOGO}</div>
       <h2>${setup ? "Bem-vindo! Crie o primeiro administrador" : "Entrar no painel"}</h2>
       <p>${setup ? "Este será o acesso principal. Depois você poderá cadastrar outros administradores." : "Acesso exclusivo para administradores."}</p>
       <form id="auth-form">
@@ -451,22 +464,25 @@ function renderAuth(setup = false) {
 // ------------------------------------------------------------------ casca
 function renderShell() {
   const route = currentRoute();
-  const { title } = ROUTES[route];
+  const { title, add } = ROUTES[route];
   document.title = `${title} · Central Vaga Certa`;
   $("#app").innerHTML = `
     <div class="shell route-${route}">
       <aside class="sidebar">
-        <a class="logo" href="#/painel">${LOGO}<div><strong>Central Vaga Certa</strong><span>Vagas no WhatsApp</span></div></a>
+        <a class="logo" href="#/painel">${LOGO}</a>
         <nav class="nav">
-          ${Object.entries(ROUTES)
-            .filter(([, r]) => !r.parent)
-            .map(([k, r]) => `<a href="#/${k}" class="${k === route || k === ROUTES[route].parent ? "active" : ""}">${icon(r.icon)}<span>${esc(r.title)}</span>${k === "vagas" ? '<span class="nav-badge hidden" id="review-badge" title="Vagas aguardando revisão"></span>' : k === "mascote" ? '<span class="nav-badge hidden" id="mascote-badge" title="Vagas do Mascote aguardando revisão"></span>' : ""}</a>`)
-            .join("")}
+          ${NAV.map(([group, keys]) => `${group ? `<div class="nav-group">${group}</div>` : ""}${keys.map((k) => {
+            const active = k === route || k === ROUTES[route].parent;
+            const [badgeId, badgeTitle] = NAV_BADGES[k] || [];
+            return `<a href="#/${k}" ${active ? 'class="active" aria-current="page"' : ""}>${icon(ROUTES[k].icon)}<span>${esc(ROUTES[k].title)}</span>${badgeId ? `<span class="nav-badge hidden" id="${badgeId}" title="${badgeTitle}"></span>` : ""}</a>`;
+          }).join("")}`).join("")}
         </nav>
         <div class="sidebar-foot">
-          <div class="who">${esc(state.admin.name)}</div>
-          <div class="small email">${esc(state.admin.email)}</div>
-          <button id="logout">Sair</button>
+          <div>
+            <div class="who">${esc(state.admin.name)}</div>
+            <div class="email" title="${esc(state.admin.email)}">${esc(state.admin.email)}</div>
+          </div>
+          <button class="icon-btn" id="logout" title="Sair" aria-label="Sair">${icon("logout")}</button>
         </div>
       </aside>
       <div class="nav-scrim" id="nav-scrim"></div>
@@ -478,7 +494,7 @@ function renderShell() {
           </div>
           <div class="row">
             <a class="status-pill" id="wa-status" href="#/configuracoes"><span class="dot"></span><span class="pill-text">WhatsApp…</span></a>
-            <button class="btn" id="new-job" aria-label="${route === "posts" ? "Novo post" : route === "achadinhos" ? "Nova oferta" : "Nova vaga"}">${icon("plus")}<span>${route === "posts" ? "Novo post" : route === "achadinhos" ? "Nova oferta" : "Nova vaga"}</span></button>
+            ${add ? `<button class="btn" id="new-job" aria-label="${add}">${icon("plus")}<span>${add}</span></button>` : ""}
           </div>
         </header>
         <div class="content" id="view"></div>
@@ -497,7 +513,7 @@ function renderShell() {
   $("#menu-btn").onclick = () => setNav(!$(".shell").classList.contains("nav-open"));
   $("#nav-scrim").onclick = () => setNav(false);
   $(".sidebar").addEventListener("click", (e) => e.target.closest("a") && setNav(false));
-  $("#new-job").onclick = () => (route === "achadinhos" ? openOfferAdd() : openJobEditor(null, { kind: route === "posts" ? "post" : "job" }));
+  if (add) $("#new-job").onclick = () => (route === "achadinhos" ? openOfferAdd() : openJobEditor(null, { kind: route === "posts" ? "post" : "job" }));
   refreshStatus();
   refreshReviewBadge();
   Promise.resolve(ROUTES[route].render($("#view"))).catch((err) => {
@@ -546,31 +562,36 @@ async function loadSettings(force = false) {
 async function renderDashboard(view) {
   view.innerHTML = `<div class="muted">Carregando…</div>`;
   const [stats, posts, jobs] = await Promise.all([api("/dashboard"), api("/posts"), api("/jobs")]);
+  // O que espera uma ação sua vem primeiro; o botão cheio fica só no primeiro item
+  const todo = [
+    !stats.groups && { tone: "warn", icon: "groups", title: "Nenhum grupo ativo", text: "Ative os grupos onde as vagas serão publicadas.", href: "#/grupos", cta: "Escolher grupos" },
+    stats.failedWeek && { tone: "danger", icon: "alert", title: `${plural(stats.failedWeek, "publicação", "publicações")} com falha`, text: "Nos últimos 7 dias.", href: "#/historico", cta: "Ver histórico" },
+    stats.mascoteReview && { icon: "cards", title: `${plural(stats.mascoteReview, "vaga", "vagas")} do Mascote para revisar`, text: "No Match, arraste para arquivar ou publicar.", href: "#/match", cta: "Abrir o Match", main: true },
+    stats.review && { icon: "instagram", title: `${plural(stats.review, "vaga", "vagas")} do Instagram para revisar`, text: "Revise e aprove antes de publicar.", href: "#/vagas", cta: "Revisar", review: true, main: true },
+  ].filter(Boolean);
+  const mainTodo = todo.find((t) => t.main);
   view.innerHTML = `
-    <div class="stats">
-      <div class="card stat"><div class="num">${stats.jobs}</div><div class="lbl">Vagas na biblioteca</div></div>
-      <div class="card stat"><div class="num">${stats.scheduled}</div><div class="lbl">Publicações agendadas</div></div>
-      <div class="card stat"><div class="num">${stats.sentWeek}</div><div class="lbl">Enviadas nos últimos 7 dias</div></div>
-      <div class="card stat"><div class="num">${stats.groups}</div><div class="lbl">Grupos ativos para envio</div></div>
+    ${todo.length ? `<section class="card todo" aria-label="Pendências">${todo.map((t) => `
+      <div class="todo-item ${t.tone || ""}">${icon(t.icon)}<div><strong>${esc(t.title)}</strong><div class="small">${esc(t.text)}</div></div><a class="btn sm ${t === mainTodo ? "" : "secondary"}" href="${t.href}" ${t.review ? "data-tab-review" : ""}>${t.cta}</a></div>`).join("")}</section>` : ""}
+    <div class="card stats strip">
+      <a class="stat" href="#/vagas"><div class="num">${stats.jobs}</div><div class="lbl">Vagas ativas</div></a>
+      <a class="stat" href="#/agendamentos"><div class="num">${stats.scheduled}</div><div class="lbl">Agendadas</div></a>
+      <a class="stat" href="#/historico"><div class="num">${stats.sentWeek}</div><div class="lbl">Enviadas em 7 dias</div></a>
+      <a class="stat" href="#/grupos"><div class="num">${stats.groups}</div><div class="lbl">Grupos ativos</div></a>
     </div>
-    <div class="mini-stats">
-      <a class="card mini" href="#/posts">${icon("megaphone")}<span><strong>${stats.posts}</strong> outros posts ativos</span></a>
-      <a class="card mini" href="#/instagram">${icon("instagram")}<span><strong>${stats.igSentWeek}</strong> publicações no Instagram em 7 dias · ${plural(stats.igAccounts, "conta", "contas")}</span></a>
-      <a class="card mini" href="#/custos">${icon("coins")}<span><strong>${fmtUsd(stats.aiCostMonth)}</strong> de IA neste mês</span></a>
+    <div class="stats-more">
+      <a href="#/instagram"><strong>${stats.igSentWeek}</strong> no Instagram em 7 dias, em ${plural(stats.igAccounts, "conta", "contas")}</a>
+      <a href="#/posts"><strong>${stats.posts}</strong> outros posts ativos</a>
+      <a href="#/custos"><strong>${fmtUsd(stats.aiCostMonth)}</strong> de IA neste mês</a>
     </div>
-    ${stats.review ? `<div class="card review-callout">${icon("instagram")}<div class="grow"><strong>${plural(stats.review, "vaga", "vagas")} do Instagram para revisar.</strong> Revise e aprove antes de publicar.</div><a class="btn sm" href="#/vagas" data-tab-review>Revisar agora</a></div>` : ""}
-    ${stats.mascoteReview ? `<a class="match-cta" href="#/match"><span class="match-cta-ico">${icon("cards")}</span><span class="grow"><strong>Match</strong><span>${plural(stats.mascoteReview, "vaga", "vagas")} do Mascote para revisar. Arraste para arquivar ou publicar.</span></span><span class="match-cta-go">Começar</span></a>` : ""}
-    ${stats.failedWeek ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fecaca;background:var(--danger-50)"><strong style="color:var(--danger)">${plural(stats.failedWeek, "publicação", "publicações")} com falha</strong> nos últimos 7 dias. <a href="#/historico">Ver histórico</a></div>` : ""}
-    ${!stats.groups ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Nenhum grupo ativo.</strong> Configure a Evolution API e ative os grupos onde as vagas serão publicadas. <a href="#/grupos">Ir para grupos</a></div>` : ""}
     <div class="grid-2" style="align-items:start;gap:20px">
       <section class="card card-pad">
         <div class="section-title"><h2>Próximas publicações</h2><a href="#/agendamentos" class="small">Ver todas</a></div>
         ${posts.length ? `<div class="list">${posts.slice(0, 6).map((p) => `
             <div class="list-item dash-item">
-              <div class="avatar">${icon("clock")}</div>
               <div class="grow"><div class="title">${esc(p.job_title)}</div>
               <div class="small muted">${fmtDate(p.scheduled_at)} · ${plural(p.targets.length, "destino", "destinos")}${p.targets.some((t) => t.channel === "instagram") ? " · Instagram" : ""}</div></div>
-              ${p.status === "sending" ? '<span class="badge info">Enviando</span>' : `<span class="badge brand">${esc(fmtRelative(p.scheduled_at))}</span>`}
+              ${p.status === "sending" ? '<span class="badge brand">Enviando</span>' : `<span class="small muted">${esc(fmtRelative(p.scheduled_at))}</span>`}
             </div>`).join("")}</div>`
           : `<div class="empty" style="padding:24px">Nenhuma publicação agendada.</div>`}
       </section>
@@ -580,7 +601,7 @@ async function renderDashboard(view) {
             <div class="list-item dash-item">
               <div class="post-thumb" style="width:44px;height:44px">${j.image ? `<img src="${imgUrl(j.image)}" alt="">` : icon("library")}</div>
               <div class="grow"><div class="title">${esc(j.title)}</div><div class="small muted">${esc([j.company, j.location].filter(Boolean).join(" · ") || "—")}</div></div>
-              <button class="btn sm" data-publish="${j.id}">${icon("send")}Publicar</button>
+              <button class="btn secondary sm" data-publish="${j.id}">Publicar</button>
             </div>`).join("")}</div>`
           : `<div class="empty" style="padding:24px">A biblioteca está vazia. Clique em <strong>Nova vaga</strong> para começar.</div>`}
       </section>
@@ -829,13 +850,12 @@ function jobCard(j) {
   const badges = [];
   if (j.next_scheduled_at) badges.push(`<button class="badge brand badge-btn" data-action="schedules" data-id="${j.id}" title="Ver, alterar data ou cancelar agendamentos">${icon("clock").replace("<svg", '<svg width="12" height="12"')} ${esc(fmtDate(j.next_scheduled_at))}</button>`);
   if (j.times_sent) badges.push(`<span class="badge ok">${isPost ? "Publicado" : "Publicada"} ${j.times_sent}x</span>`);
-  else badges.push(`<span class="badge">${isPost ? "Nunca publicado" : "Nunca publicada"}</span>`);
+  else if (j.status !== "review") badges.push(`<span class="badge">${isPost ? "Nunca publicado" : "Nunca publicada"}</span>`);
   if (!j.image) badges.push(`<span class="badge warn">Sem imagem</span>`);
   if (!j.text) badges.push(`<span class="badge warn">Sem texto</span>`);
   if (j.status === "review" && aiTextBadge(j)) badges.push(aiTextBadge(j));
   const archived = j.status === "archived";
   const review = j.status === "review";
-  if (review) badges.unshift(`<span class="badge warn">Aguardando revisão</span>`);
   if (j.duplicate_of && review) badges.unshift(`<span class="badge danger" title="Imagem muito parecida com: ${esc(j.duplicate_title || "vaga removida")}">Possível duplicata de #${j.duplicate_of}</span>`);
   const source = j.source === "instagram"
     ? `<a class="source-tag" href="${esc(j.source_url || `https://instagram.com/${j.source_username}`)}" target="_blank" rel="noopener" title="Ver publicação original">${icon("instagram")}@${esc(j.source_username)}${j.source_posted_at ? ` · ${esc(fmtDate(j.source_posted_at))}` : ""}</a>`
@@ -862,13 +882,13 @@ function jobCard(j) {
       </div>
       <div class="job-actions">
         ${review
-          ? `<button class="btn sm" data-action="edit" data-id="${j.id}">${icon("edit")}Revisar</button>
+          ? `<button class="btn soft sm" data-action="edit" data-id="${j.id}">${icon("edit")}Revisar</button>
              <button class="btn secondary sm" data-action="approve" data-id="${j.id}" title="Aprovar sem editar">${icon("check")}</button>
              <button class="btn danger sm" data-action="discard" data-id="${j.id}" title="Descartar">${icon("x")}</button>`
           : archived
           ? `<button class="btn secondary sm" data-action="unarchive" data-id="${j.id}">${icon("refresh")}Restaurar</button>
              <button class="btn danger sm" data-action="delete" data-id="${j.id}" title="Excluir">${icon("trash")}</button>`
-          : `<button class="btn sm" data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>
+          : `<button class="btn soft sm" data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>
              <button class="btn secondary sm" data-action="edit" data-id="${j.id}" title="Editar">${icon("edit")}</button>
              ${j.next_scheduled_at ? `<button class="btn secondary sm" data-action="schedules" data-id="${j.id}" title="Agendamentos (alterar data ou cancelar)">${icon("calendar")}</button>` : ""}
              <button class="btn secondary sm" data-action="archive" data-id="${j.id}" title="Arquivar">${icon("archive")}</button>`}
@@ -1385,7 +1405,7 @@ async function openMascoteConnection() {
 // ------------------------------------------------------------------ match (vagas do mascote)
 /** Selo do texto automático nas vagas do Mascote. */
 function aiTextBadge(j) {
-  if (j.ai_text === "pending") return `<span class="badge info"><span class="spin"></span>IA escrevendo o texto</span>`;
+  if (j.ai_text === "pending") return `<span class="badge"><span class="spin"></span>IA escrevendo o texto</span>`;
   if (j.ai_text === "failed") return `<span class="badge warn" title="${esc(j.ai_text_error || "")}">Texto original (a IA falhou)</span>`;
   return "";
 }
@@ -2103,7 +2123,7 @@ async function openPublish({ jobId, post }) {
                 <label><input type="checkbox" data-wa value="${esc(g.jid)}" ${selected.has(g.jid) ? "checked" : ""}>
                 <span style="flex:1">${esc(g.name)}</span>${groupTags(g)}${g.size ? `<span class="small muted members">${fmtInt(g.size)} membros</span>` : ""}</label>`).join("")}</div>
               ${isOffer && !groups.some((g) => g.offers_enabled) ? `<p class="small muted" style="margin:6px 0 0">Dica: marque os grupos de achadinhos em <a href="#/grupos" data-close>Grupos do WhatsApp</a> para eles virem selecionados.</p>` : `<p class="small muted" style="margin:6px 0 0">Falta algum grupo? Ligue-o em <a href="#/grupos" data-close>Grupos do WhatsApp</a>.</p>`}`
-            : `<div class="card card-pad small" style="background:var(--warn-50);border-color:#fde68a">Nenhum grupo ativo. <a href="#/grupos" data-close>Sincronize e ative os grupos</a> para publicar no WhatsApp.</div>`}
+            : `<div class="notice warn">Nenhum grupo ativo. <a href="#/grupos" data-close>Sincronize e ative os grupos</a> para publicar no WhatsApp.</div>`}
 
           <div class="dest-head" style="margin-top:18px"><span class="label">${icon("instagram")}Instagram</span></div>
           ${!igChoices.length
@@ -2247,7 +2267,7 @@ async function openPublish({ jobId, post }) {
 // ------------------------------------------------------------------ agendamentos e histórico
 const STATUS = {
   scheduled: ["Agendada", "brand"],
-  sending: ["Enviando", "info"],
+  sending: ["Enviando", ""],
   sent: ["Enviada", "ok"],
   partial: ["Parcial", "warn"],
   failed: ["Falhou", "danger"],
@@ -2275,23 +2295,23 @@ function postRow(p, history) {
     <article class="card post">
       <div class="post-thumb">${p.image && p.send_image ? `<img src="${imgUrl(p.image)}" alt="" loading="lazy">` : icon("send")}</div>
       <div style="min-width:0">
-        <div class="post-head"><h3>${esc(p.job_title)}</h3><span class="badge ${cls}">${label}</span>${p.kind === "post" ? '<span class="badge">Post</span>' : ""}${p.auto ? `<span class="badge info" title="Criada pela automação do Instagram">${smallIcon("bolt")}Automática</span>` : ""}</div>
+        <div class="post-head"><h3>${esc(p.job_title)}</h3>${p.status === "scheduled" ? "" : `<span class="badge ${cls}">${label}</span>`}${p.kind === "post" ? '<span class="badge">Post</span>' : ""}${p.auto ? `<span class="badge" title="Criada pela automação do Instagram">${smallIcon("bolt")}Automática</span>` : ""}</div>
         <div class="post-when">${history
           ? `${p.status === "canceled" ? "Cancelada em" : "Concluída em"} ${fmtDate(p.finished_at || p.scheduled_at)}`
           : `${icon("calendar").replace("<svg", '<svg width="14" height="14" style="vertical-align:-2px"')} ${fmtDate(p.scheduled_at)} <span class="muted" style="font-weight:500">(${esc(fmtRelative(p.scheduled_at))})</span>`}</div>
         <div class="post-text">${esc(waToPlain(p.text || "").replace(/\s+/g, " "))}</div>
         <div class="post-targets">${p.targets.map((t) => targetBadge(t, history)).join("")}</div>
-        ${!history ? p.targets.filter((t) => t.status === "pending" && t.error).map((t) => `<div class="small" style="color:var(--info);margin-top:4px">${esc(t.group_name)}: ${esc(t.error)}</div>`).join("") : ""}
+        ${!history ? p.targets.filter((t) => t.status === "pending" && t.error).map((t) => `<div class="small" style="color:var(--warn);margin-top:4px">${esc(t.group_name)}: ${esc(t.error)}</div>`).join("") : ""}
         ${history && failed.length ? failed.map((t) => `<div class="target-error"><strong>${esc(t.group_name)}:</strong> ${esc(t.error)}</div>`).join("") : ""}
         ${p.created_by_name ? `<div class="small muted" style="margin-top:6px">Por ${esc(p.created_by_name)}</div>` : ""}
       </div>
       <div class="post-actions">
         ${p.status === "scheduled" ? `
-          <button class="btn sm" data-act="now" data-id="${p.id}">${icon("zap")}Enviar agora</button>
-          <button class="btn secondary sm" data-act="date" data-id="${p.id}">${icon("calendar")}Alterar data</button>
-          <button class="btn secondary sm" data-act="edit" data-id="${p.id}">${icon("edit")}Editar envio</button>
-          <button class="btn danger sm" data-act="cancel" data-id="${p.id}">${icon("x")}Cancelar</button>` : ""}
-        ${["failed", "partial"].includes(p.status) ? `<button class="btn sm" data-act="retry" data-id="${p.id}">${icon("refresh")}Reenviar falhas</button>` : ""}
+          <button class="btn soft sm" data-act="now" data-id="${p.id}">${icon("zap")}Enviar agora</button>
+          <button class="btn secondary sm" data-act="date" data-id="${p.id}" title="Alterar data" aria-label="Alterar data">${icon("calendar")}<span>Alterar data</span></button>
+          <button class="btn secondary sm" data-act="edit" data-id="${p.id}" title="Editar envio" aria-label="Editar envio">${icon("edit")}<span>Editar envio</span></button>
+          <button class="btn danger sm" data-act="cancel" data-id="${p.id}" title="Cancelar envio" aria-label="Cancelar envio">${icon("x")}<span>Cancelar</span></button>` : ""}
+        ${["failed", "partial"].includes(p.status) ? `<button class="btn soft sm" data-act="retry" data-id="${p.id}">${icon("refresh")}Reenviar falhas</button>` : ""}
         ${history && p.job_id ? `<button class="btn secondary sm" data-act="again" data-id="${p.id}">${icon("send")}Publicar de novo</button>` : ""}
         ${history ? `<button class="btn ghost sm" data-act="delete" data-id="${p.id}">${icon("trash")}Remover</button>` : ""}
       </div>
@@ -2384,7 +2404,7 @@ async function renderOffers(view) {
   const tab = (key, ico, label) => `<button data-oftab="${key}" class="${offerState.tab === key ? "active" : ""}">${smallIcon(ico)} ${label}</button>`;
   view.innerHTML = `
     <div class="toolbar">
-      <div class="tabs">${tab("ofertas", "bag", "Ofertas")}${tab("prontos", "sparkles", `Posts prontos${status.ready ? ` <span class="tab-count">${status.ready}</span>` : ""}`)}${tab("buscar", "search", "Buscar na Shopee")}${tab("config", "settings", "Configuração")}</div>
+      <div class="tabs page-tabs">${tab("ofertas", "bag", "Ofertas")}${tab("prontos", "sparkles", `Posts prontos${status.ready ? ` <span class="tab-count">${status.ready}</span>` : ""}`)}${tab("buscar", "search", "Buscar na Shopee")}${tab("config", "settings", "Configuração")}</div>
     </div>
     ${offerState.tab !== "config" && ((!status.shopee && !status.lomadee) || !status.groups)
       ? `<div class="card card-pad setup-steps">
@@ -2484,7 +2504,7 @@ function readyCard(j) {
         <div class="commission">${o.commission_rate != null ? `Comissão <strong>${fmtPct(o.commission_rate)}</strong>${o.commission ? ` · ~${fmtBrl(o.commission)} por venda` : ""}` : "Comissão não informada"}</div>
         <div class="small muted">Preço visto ${esc(fmtRelative(o.checked_at || j.created_at))}${o.product_url ? ` · <a href="${esc(o.product_url)}" target="_blank" rel="noopener">Ver na loja</a>` : ""}</div>
         <div class="ready-actions">
-          <button class="btn sm" data-ready="publish" data-id="${j.id}">${icon("send")}Publicar</button>
+          <button class="btn soft sm" data-ready="publish" data-id="${j.id}">${icon("send")}Publicar</button>
           <button class="btn secondary sm" data-ready="edit" data-id="${j.id}" title="Editar" aria-label="Editar">${icon("edit")}</button>
           <button class="btn danger sm" data-ready="discard" data-id="${j.id}" title="Descartar" aria-label="Descartar">${icon("x")}</button>
         </div>
@@ -2509,7 +2529,7 @@ function productCard(p, { action = true } = {}) {
         ? `<div class="product-actions">
             ${inLibrary
               ? `<button class="btn secondary sm" data-open="${p.job_id}">${icon("check")}Na biblioteca</button>`
-              : `<button class="btn sm" data-add="${esc(p.item_id)}" data-shop="${esc(p.shop_id)}">${icon("plus")}Adicionar</button>`}
+              : `<button class="btn soft sm" data-add="${esc(p.item_id)}" data-shop="${esc(p.shop_id)}">${icon("plus")}Adicionar</button>`}
             ${p.product_url ? `<a class="btn ghost sm" href="${esc(p.product_url)}" target="_blank" rel="noopener" title="Ver na Shopee">${icon("external")}</a>` : ""}
           </div>`
         : ""}
@@ -3183,7 +3203,7 @@ async function renderInstagram(view) {
   const [data, s] = await Promise.all([api("/instagram"), loadSettings(true)]);
   view.innerHTML = `
     <div class="toolbar">
-      <div class="tabs">
+      <div class="tabs page-tabs">
         <button data-igtab="publish" class="${igState.tab === "publish" ? "active" : ""}">${smallIcon("send")} Publicar no Instagram</button>
         <button data-igtab="import" class="${igState.tab === "import" ? "active" : ""}">${smallIcon("library")} Importar vagas do feed</button>
       </div>
@@ -3209,7 +3229,7 @@ const autoSummary = (a) =>
 async function renderIgPublish(view, data, s, reload) {
   const reelOptions = [["5", "5 segundos"], ["8", "8 segundos"], ["10", "10 segundos"], ["15", "15 segundos"]];
   view.innerHTML = `
-    ${!data.hasToken ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Conexão com a Meta pendente.</strong> Cole o token na aba <button class="link-btn" data-goto="import">Importar vagas do feed</button> (o mesmo token serve para publicar, com a permissão <code>instagram_content_publish</code>).</div>` : ""}
+    ${!data.hasToken ? `<div class="notice warn"><strong>Conexão com a Meta pendente.</strong> Cole o token na aba <button class="link-btn" data-goto="import">Importar vagas do feed</button> (o mesmo token serve para publicar, com a permissão <code>instagram_content_publish</code>).</div>` : ""}
     <div class="ig-grid">
       <section class="card">
         <div class="card-pad" style="padding-bottom:10px">
@@ -3222,7 +3242,7 @@ async function renderIgPublish(view, data, s, reload) {
             ${a.picture_url ? `<img class="avatar" src="${esc(a.picture_url)}" alt="">` : `<div class="avatar ig">${icon("instagram")}</div>`}
             <div class="grow">
               <div class="title"><a href="https://instagram.com/${esc(a.username)}" target="_blank" rel="noopener">@${esc(a.username)}</a>${a.page_name ? ` <span class="muted small" style="font-weight:500" title="Página do Facebook ligada">· ${esc(a.page_name)}</span>` : ""}</div>
-              <div class="small ${a.auto_enabled ? "" : "muted"}" style="${a.auto_enabled ? "color:var(--brand-700);font-weight:600" : ""}">${smallIcon("bolt")} ${esc(autoSummary(a))}</div>
+              <div class="small ${a.auto_enabled ? "" : "muted"}">${smallIcon("bolt")} ${esc(autoSummary(a))}</div>
               <div class="small muted" data-quota-out="${esc(a.id)}"></div>
             </div>
             <button class="btn ghost sm" data-quota="${esc(a.id)}" title="Ver o limite de publicações (100 a cada 24h)">Limite</button>
@@ -3389,7 +3409,7 @@ async function renderIgImport(view, data, s, reload) {
     `<select id="ig-${key}" name="${key}">${options.map(([v, l]) => `<option value="${v}" ${String(s[key].value) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 
   view.innerHTML = `
-    ${!data.configured ? `<div class="card card-pad" style="margin-bottom:20px;border-color:#fde68a;background:var(--warn-50)"><strong>Conexão com a Meta pendente.</strong> Preencha o token e o ID da sua conta comercial em <strong>Conexão com a Meta</strong> para começar a importar.</div>` : ""}
+    ${!data.configured ? `<div class="notice warn"><strong>Conexão com a Meta pendente.</strong> Preencha o token e o ID da sua conta comercial em <strong>Conexão com a Meta</strong> para começar a importar.</div>` : ""}
     <div class="ig-grid">
       <section class="card">
         <div class="card-pad" style="padding-bottom:10px">
@@ -3716,7 +3736,7 @@ async function renderTemplates(view) {
     <p class="muted small" style="margin:-6px 0 16px">${tplTab === "image"
       ? "Salve prompts com o seu padrão visual. No editor da vaga, escolha o modelo em <strong>Gerar imagem com IA</strong>: a IA lê o texto da vaga, preenche os campos do modelo e cria a arte com o gerador escolhido (Claude + SVG, OpenRouter ou OpenAI). Você pode anexar uma arte de referência para a IA seguir o estilo."
       : "Salve orientações de estrutura, tom e formatação. No editor, escolha o modelo em <strong>Texto com IA</strong>. A IA continua usando só as informações da vaga, sem inventar dados."}</p>
-    ${missing.length ? `<div class="card card-pad" style="margin-bottom:16px;border-color:#fde68a;background:var(--warn-50)"><strong>Falta a chave da ${missing.join(" e da ")}</strong> em <a href="#/configuracoes">Configurações</a> para gerar imagens com alguns destes modelos. Os modelos <strong>Claude + SVG</strong> só precisam da chave da Anthropic.</div>` : ""}
+    ${missing.length ? `<div class="notice warn"><strong>Falta a chave da ${missing.join(" e da ")}</strong> em <a href="#/configuracoes">Configurações</a> para gerar imagens com alguns destes modelos. Os modelos <strong>Claude + SVG</strong> só precisam da chave da Anthropic.</div>` : ""}
     ${list.length ? `<div class="tpl-grid">${list.map(tplCard).join("")}</div>` : `<div class="card empty">${icon(tplTab === "image" ? "image" : "sparkles")}<h3>Nenhum modelo de ${tplTab === "image" ? "imagem" : "descrição"}</h3>
       <p>${tplTab === "image" ? "Crie um modelo para gerar as artes das vagas sempre no mesmo padrão." : "Crie um modelo para as descrições saírem sempre com a mesma estrutura e tom."}</p>
       <button class="btn" id="tpl-empty">${icon("plus")}Criar modelo</button></div>`}`;
@@ -3753,7 +3773,7 @@ function tplCard(t) {
   const badges = [`<span class="badge">${TPL_KIND_LABEL[t.kind]}</span>`];
   if (t.is_default) badges.unshift(`<span class="badge ok">${icon("check").replace("<svg", '<svg width="11" height="11"')} Padrão</span>`);
   if (t.type === "image") {
-    badges.push(`<span class="badge info" title="${esc(t.model || "")}">${TPL_ENGINES[t.engine]?.short || "OpenAI"}${t.engine === "openrouter" && t.model ? ` · ${esc(t.model.split("/").pop())}` : ""}</span>`);
+    badges.push(`<span class="badge" title="${esc(t.model || "")}">${TPL_ENGINES[t.engine]?.short || "OpenAI"}${t.engine === "openrouter" && t.model ? ` · ${esc(t.model.split("/").pop())}` : ""}</span>`);
     badges.push(`<span class="badge">${TPL_SIZE_LABEL[t.size]}</span>`);
     if (t.quality === "high") badges.push(`<span class="badge">Alta qualidade</span>`);
     if (t.reference_image) badges.push(`<span class="badge brand">Com referência</span>`);
