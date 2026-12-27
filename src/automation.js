@@ -62,8 +62,8 @@ export function accountAccepts(account, tagNames) {
 }
 
 /**
- * Destinos já marcados ao publicar uma vaga, pela mesma regra de tags da automação: destino com tags só
- * recebe vagas com uma delas; sem tags, recebe todas. Contas do Instagram sem filtro de tags só vêm
+ * Destinos já marcados ao publicar uma vaga. Grupos do WhatsApp vêm desmarcados, a não ser que tenham uma
+ * tag da vaga. Contas do Instagram com filtro de tags vêm marcadas nas vagas que combinam. Contas sem filtro de tags só vêm
  * marcadas com a automação ligada (nas outras, a escolha é sempre manual).
  */
 export function suggestDestinations(tagNames) {
@@ -73,7 +73,7 @@ export function suggestDestinations(tagNames) {
     .all()
     .map((g) => {
       const tag = match(g.tags);
-      return { jid: g.jid, name: g.name, size: g.size, tags: parseTagNames(g.tags), selected: !g.tags || Boolean(tag), matched: tag || null };
+      return { jid: g.jid, name: g.name, size: g.size, tags: parseTagNames(g.tags), selected: Boolean(tag), matched: tag || null };
     });
   const accounts = db
     .prepare("SELECT * FROM ig_accounts WHERE enabled = 1 ORDER BY username COLLATE NOCASE")

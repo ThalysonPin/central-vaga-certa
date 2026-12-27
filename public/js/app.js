@@ -1900,14 +1900,15 @@ function openMatchPublish(job, { onDone, onCancel }) {
     const hint = synced
       ? `Já marcado o que combina com a tag <strong>${esc(tags.join(", "))}</strong>.`
       : tags.length
-      ? `Nenhum destino usa a tag <strong>${esc(tags.join(", "))}</strong>. Confira onde publicar.`
-      : "Esta vaga não tem tag. Confira onde publicar.";
+      ? `Nenhum destino usa a tag <strong>${esc(tags.join(", "))}</strong>. Escolha onde publicar.`
+      : "Esta vaga não tem tag. Escolha onde publicar.";
     f("#mp-dest").innerHTML = `
       <p class="small muted" style="margin:0 0 10px">${hint}</p>
       ${dest.groups.length
         ? `<div class="mp-list">${dest.groups.map((g) => `
             <label class="mp-row"><input type="checkbox" data-group="${esc(g.jid)}" ${chosen.groups.has(g.jid) ? "checked" : ""}>
-              <span class="mp-ico zap">${icon("groups")}</span><span class="mp-name"><strong>${esc(g.name)}</strong>${why(g, true)}</span><span class="mp-check">${icon("check")}</span></label>`).join("")}</div>`
+              <span class="mp-ico zap">${icon("groups")}</span><span class="mp-name"><strong>${esc(g.name)}</strong>${why(g, false)}</span><span class="mp-check">${icon("check")}</span></label>`).join("")}</div>
+          <p class="small muted" style="margin:8px 0 12px">Falta algum grupo? Ligue <strong>Vagas</strong> nele em <a href="#/grupos">Grupos do WhatsApp</a>.</p>`
         : `<div class="mp-note warn">Nenhum grupo do WhatsApp ativo para vagas. <a href="#/grupos">Ativar grupos</a></div>`}
       ${!dest.accounts.length ? "" : !draft.image
         ? `<div class="mp-note">O Instagram exige imagem. <span class="row"><button type="button" class="btn secondary sm" data-upload>${icon("upload")}Enviar imagem</button><button type="button" class="btn secondary sm" data-art>${icon("sparkles")}Gerar arte com IA</button></span></div>`
@@ -2044,9 +2045,9 @@ async function openPublish({ jobId, post }) {
   const isOffer = contentKind === "offer";
   const waTargets = editing ? post.targets.filter((t) => t.channel !== "instagram") : [];
   const igTargets = editing ? post.targets.filter((t) => t.channel === "instagram") : [];
-  // Achadinhos vêm com os grupos de achadinhos marcados; posts, com os grupos de vagas; vagas, com os que
-  // combinam com as tags dela (grupo sem tag recebe todas).
-  const byTag = contentKind === "job" && dest ? new Set(dest.groups.filter((g) => g.selected).map((g) => g.jid)) : null;
+  // Achadinhos vêm com os grupos de achadinhos marcados; posts, com os grupos de vagas; vagas, só com os que
+  // têm uma tag dela (sem isso, tudo desmarcado).
+  const byTag = contentKind === "job" ? new Set((dest?.groups || []).filter((g) => g.selected).map((g) => g.jid)) : null;
   const forKind = (g) => (byTag ? byTag.has(g.jid) : Boolean(isOffer ? g.offers_enabled : g.enabled));
   const selected = new Set(editing ? waTargets.map((t) => t.group_jid) : groups.filter(forKind).map((g) => g.jid));
   // No modo de edição, mostra também grupos já escolhidos que foram desativados depois.
@@ -2101,7 +2102,7 @@ async function openPublish({ jobId, post }) {
             ? `<div class="group-picker">${choices.map((g) => `
                 <label><input type="checkbox" data-wa value="${esc(g.jid)}" ${selected.has(g.jid) ? "checked" : ""}>
                 <span style="flex:1">${esc(g.name)}</span>${groupTags(g)}${g.size ? `<span class="small muted members">${fmtInt(g.size)} membros</span>` : ""}</label>`).join("")}</div>
-              ${isOffer && !groups.some((g) => g.offers_enabled) ? `<p class="small muted" style="margin:6px 0 0">Dica: marque os grupos de achadinhos em <a href="#/grupos" data-close>Grupos do WhatsApp</a> para eles virem selecionados.</p>` : ""}`
+              ${isOffer && !groups.some((g) => g.offers_enabled) ? `<p class="small muted" style="margin:6px 0 0">Dica: marque os grupos de achadinhos em <a href="#/grupos" data-close>Grupos do WhatsApp</a> para eles virem selecionados.</p>` : `<p class="small muted" style="margin:6px 0 0">Falta algum grupo? Ligue-o em <a href="#/grupos" data-close>Grupos do WhatsApp</a>.</p>`}`
             : `<div class="card card-pad small" style="background:var(--warn-50);border-color:#fde68a">Nenhum grupo ativo. <a href="#/grupos" data-close>Sincronize e ative os grupos</a> para publicar no WhatsApp.</div>`}
 
           <div class="dest-head" style="margin-top:18px"><span class="label">${icon("instagram")}Instagram</span></div>
@@ -2982,7 +2983,7 @@ async function renderOfferConfig(box, s, status, reload) {
 async function renderGroups(view) {
   view.innerHTML = `
     <div class="toolbar">
-      <p class="muted" style="margin:0;flex:1;min-width:240px">Sincronize os grupos em que o número da Evolution API participa e escolha o que cada um recebe: <strong>vagas e posts</strong>, <strong>achadinhos</strong> ou os dois.</p>
+      <p class="muted" style="margin:0;flex:1;min-width:240px">Grupos novos aparecem aqui sozinhos em até 30 minutos, ou na hora com Sincronizar. Escolha o que cada um recebe: <strong>vagas e posts</strong>, <strong>achadinhos</strong> ou os dois.</p>
       <button class="btn" id="sync">${icon("refresh")}Sincronizar grupos</button>
     </div>
     <div class="card" id="glist"><div class="card-pad muted">Carregando…</div></div>`;
@@ -2996,7 +2997,7 @@ async function renderGroups(view) {
       <div class="list-item group-item">
         <div class="avatar">${esc((g.name || "?").trim().charAt(0).toUpperCase())}</div>
         <div class="grow"><div class="title">${esc(g.name)}</div><div class="small muted">${g.size ? `${fmtInt(g.size)} membros` : ""}<span class="group-id">${g.size ? " · " : ""}${esc(g.jid)}</span></div>
-          ${g.enabled ? `<div class="src-tags">${g.tags ? g.tags.split(",").map((t) => tagChip(t)).join("") : `<span class="small muted">Recebe todas as vagas</span>`}<button type="button" class="link-btn small" data-gtags="${esc(g.jid)}">${g.tags ? "Editar tags" : "Escolher tags"}</button></div>` : ""}</div>
+          ${g.enabled ? `<div class="src-tags">${g.tags ? g.tags.split(",").map((t) => tagChip(t)).join("") : `<span class="small muted">Vem desmarcado ao publicar</span>`}<button type="button" class="link-btn small" data-gtags="${esc(g.jid)}">${g.tags ? "Editar tags" : "Escolher tags"}</button></div>` : ""}</div>
         <button class="btn ghost sm" data-test="${esc(g.jid)}" title="Enviar mensagem de teste">Testar</button>
         <div class="group-flags">
           <label class="flag" title="Recebe vagas e outros posts"><span>Vagas</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="enabled" ${g.enabled ? "checked" : ""}><span></span></span></label>
@@ -3019,7 +3020,7 @@ async function renderGroups(view) {
       const all = await api("/tags").catch(() => []);
       const names = await tagDialog({
         title: `Tags de ${g.name}`,
-        intro: "Ao publicar, este grupo já vem marcado nas vagas que têm uma destas tags. Sem tags, vem marcado em todas.",
+        intro: "Ao publicar, este grupo já vem marcado nas vagas que têm uma destas tags. Sem tags, vem sempre desmarcado.",
         initial: g.tags ? g.tags.split(",") : [],
         suggestions: all.map((t) => t.name),
       });

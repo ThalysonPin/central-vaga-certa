@@ -215,7 +215,7 @@ CREATE TABLE IF NOT EXISTS offer_links (
 `);
 // Grupos: além de vagas/posts (enabled), podem receber achadinhos
 addColumn("wa_groups", "offers_enabled", "INTEGER NOT NULL DEFAULT 0");
-// Tags do grupo (nomes separados por vírgula): só vagas com uma delas já vêm marcadas para ele. Vazio = todas.
+// Tags do grupo (nomes separados por vírgula): ele já vem marcado nas vagas com uma delas. Vazio = sempre desmarcado.
 addColumn("wa_groups", "tags", "TEXT NOT NULL DEFAULT ''");
 addColumn("offers", "photo", "TEXT"); // foto enviada nas ofertas manuais (base para a arte com preço)
 addColumn("offers", "description", "TEXT"); // descrição curta do produto (Lomadee)

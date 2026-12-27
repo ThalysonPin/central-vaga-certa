@@ -3,10 +3,11 @@ import { db, nowIso } from "../db.js";
 import { hashPassword, verifyPassword } from "../auth.js";
 import { validateAdmin } from "./auth.js";
 import { SETTINGS, publicSettings, setSetting } from "../settings.js";
-import { connectionState, fetchGroups, sendText } from "../services/evolution.js";
+import { connectionState, sendText } from "../services/evolution.js";
 import { parseMoney } from "../offers.js";
 import { parseKeywords } from "../lomadee.js";
 import { parseTagNames } from "../tags.js";
+import { syncGroups } from "../groups.js";
 import { normalizePhone, sendTestAlert, watchdogStatus } from "../watchdog.js";
 
 const router = Router();
@@ -123,19 +124,7 @@ router.get("/groups", (req, res) => {
 });
 
 router.post("/groups/sync", async (req, res) => {
-  const groups = await fetchGroups();
-  const upsert = db.prepare(
-    `INSERT INTO wa_groups (jid, name, size, updated_at) VALUES (@jid, @name, @size, @now)
-     ON CONFLICT(jid) DO UPDATE SET name = excluded.name, size = excluded.size, updated_at = excluded.updated_at`
-  );
-  db.transaction(() => {
-    for (const g of groups) upsert.run({ ...g, now: nowIso() });
-    // Grupos dos quais a instância saiu deixam de ficar disponíveis para envio.
-    const jids = new Set(groups.map((g) => g.jid));
-    for (const row of db.prepare("SELECT jid FROM wa_groups").all()) {
-      if (!jids.has(row.jid)) db.prepare("DELETE FROM wa_groups WHERE jid = ?").run(row.jid);
-    }
-  })();
+  await syncGroups({ prune: true });
   res.json(db.prepare("SELECT * FROM wa_groups ORDER BY (enabled OR offers_enabled) DESC, name COLLATE NOCASE").all());
 });
 
