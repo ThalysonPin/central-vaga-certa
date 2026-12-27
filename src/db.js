@@ -272,6 +272,7 @@ addColumn("jobs", "source_name", "TEXT"); // fonte (ex.: Facebook)
 addColumn("jobs", "source_origin", "TEXT"); // origem descrita pelo captador (ex.: perfil ou grupo)
 addColumn("jobs", "source_city", "TEXT"); // cidade informada na captação
 addColumn("jobs", "source_image_url", "TEXT"); // link da imagem original
+addColumn("jobs", "image_checked", "INTEGER NOT NULL DEFAULT 0"); // 1 = não é (mais) a prévia recortada do Instagram
 // Texto escrito pela IA assim que a vaga chega: pending (na fila) | done | failed; vazio = não se aplica
 addColumn("jobs", "ai_text", "TEXT");
 addColumn("jobs", "ai_text_error", "TEXT");

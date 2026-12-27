@@ -25,6 +25,11 @@ export async function imageSize(buffer) {
   return { width, height };
 }
 
+/** Recorta um pedaço da imagem (em pixels). Falha se ele não couber nela. */
+export function cropBuffer(buffer, { left, top, width, height }) {
+  return sharp(buffer).extract({ left, top, width, height }).toBuffer();
+}
+
 /**
  * Melhora imagens fracas sem IA: amplia com Lanczos, corrige contraste/níveis,
  * realça cores levemente e aplica nitidez. Não altera o conteúdo (o texto da vaga fica intacto).

@@ -1,6 +1,6 @@
 import dns from "node:dns/promises";
 import net from "node:net";
-import { imageHash, hashDistance, pixelDifference, imageSize } from "./images.js";
+import { imageHash, hashDistance, pixelDifference, imageSize, cropBuffer } from "./images.js";
 
 /**
  * Obtém a imagem de uma vaga captada. O link recebido costuma ser uma PÁGINA (ex.: a foto no
@@ -8,6 +8,8 @@ import { imageHash, hashDistance, pixelDifference, imageSize } from "./images.js
  *   1. o próprio link, se for um arquivo de imagem ou uma página que mostra a imagem;
  *   2. a imagem de prévia (og:image) do post original;
  *   3. a versão de incorporação oficial do Facebook (menor, mas é exatamente a foto do link).
+ * No Instagram a prévia (og:image) é um recorte quadrado de 640px que corta a arte: lá a imagem inteira
+ * vem da versão de incorporação do post.
  * Posts de grupos fechados e perfis privados não têm versão pública: aí devolve null.
  */
 
@@ -183,7 +185,94 @@ async function fromEmbed(url, signal) {
   return src ? (await load(src, signal))?.image || null : null;
 }
 
-async function samePicture(a, b) {
+// ---------------------------------------------------------------- Instagram
+const isInstagram = (url) => /(^|\.)(instagram\.com|instagr\.am)$/i.test(new URL(url).hostname);
+
+/** Código do post no link (/p/…, /reel/…, /perfil/p/…) ou null. */
+export function instagramCode(url) {
+  try {
+    return isInstagram(url) ? /^\/(?:[^/]+\/)?(?:p|reels?|tv)\/([\w-]+)/i.exec(new URL(url).pathname)?.[1] || null : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Recorte pedido no endereço do CDN ("c251.0.753.753a"), como nas prévias do Instagram, ou null. */
+export function cdnCrop(src) {
+  try {
+    const m = /(?:^|_)c(\d+)\.(\d+)\.(\d+)\.(\d+)/.exec(new URL(src).searchParams.get("stp") || "");
+    return m ? { left: Number(m[1]), top: Number(m[2]), width: Number(m[3]), height: Number(m[4]) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Endereço da maior versão da imagem na página de incorporação do Instagram. */
+export function imageFromInstagramEmbed(html) {
+  for (const [tag] of html.matchAll(/<img\b[^>]*>/gi)) {
+    if (!/\bEmbeddedMediaImage\b/.test(attr(tag, "class") || "")) continue;
+    const options = (attr(tag, "srcset") || "")
+      .split(/,\s*(?=https?:)/)
+      .map((item) => item.trim().split(/\s+/))
+      .map(([src, size]) => ({ src, width: parseInt(size, 10) || 0 }))
+      .filter((o) => o.src && !cdnCrop(o.src))
+      .sort((a, b) => b.width - a.width);
+    const src = options[0]?.src || attr(tag, "src");
+    if (src && !cdnCrop(src)) return src;
+  }
+  return null;
+}
+
+/** Imagens inteiras citadas nos dados da página do post (a maior de cada mídia). */
+function imagesFromInstagramData(html) {
+  const found = [];
+  for (const m of html.matchAll(/"image_versions2":\{"candidates":\[\{"url":("(?:[^"\\]|\\.)*")/g)) {
+    try {
+      const src = JSON.parse(m[1]);
+      if (!cdnCrop(src) && !found.includes(src)) found.push(src);
+    } catch {}
+  }
+  return found.slice(0, 4);
+}
+
+const loadImage = async (src, signal) => (src ? (await load(src, signal))?.image || null : null);
+
+/** A imagem inteira de um post público do Instagram, ou null. Nunca devolve a prévia recortada. */
+async function fromInstagram(code, signal, valid) {
+  const embed = await load(`https://www.instagram.com/p/${code}/embed/captioned/`, signal);
+  const embedded = await valid(await loadImage(embed?.html && imageFromInstagramEmbed(embed.html), signal));
+  if (embedded) return embedded;
+
+  const media = await valid(await loadImage(`https://www.instagram.com/p/${code}/media/?size=l`, signal));
+  if (media) return media;
+
+  const url = `https://www.instagram.com/p/${code}/`;
+  const page = await load(url, signal);
+  const preview = page?.html ? imageFromHtml(page.html, url) : null;
+  if (!preview) return null;
+  const small = await valid(await loadImage(preview, signal));
+  const crop = cdnCrop(preview);
+  if (!small || !crop) return small; // sem recorte, a prévia já é a arte inteira
+  // A página cita outras imagens (ex.: mais posts do perfil): só vale a que contém o recorte da prévia.
+  for (const src of imagesFromInstagramData(page.html)) {
+    const full = await valid(await loadImage(src, signal));
+    if (full && (await cropBuffer(full, crop).then((part) => samePicture(part, small)).catch(() => false))) return full;
+  }
+  return null;
+}
+
+/** A prévia (og:image) de um post do Instagram: serve só para reconhecer vagas salvas com o recorte. */
+export async function instagramPreview(link) {
+  const code = instagramCode(link || "");
+  if (!code) return null;
+  const signal = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
+  const url = `https://www.instagram.com/p/${code}/`;
+  const page = await load(url, signal);
+  const src = page?.html ? imageFromHtml(page.html, url) : null;
+  return src && cdnCrop(src) ? loadImage(src, signal) : null;
+}
+
+export async function samePicture(a, b) {
   const [ha, hb] = await Promise.all([imageHash(a), imageHash(b)]);
   return hashDistance(ha, hb) <= 40 && (await pixelDifference(a, b)) <= 15;
 }
@@ -193,6 +282,9 @@ export async function findJobImage(imageUrl, postUrl) {
   if (!imageUrl) return null;
   const signal = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
   const valid = async (buf) => (buf && (await imageSize(buf).then((s) => s.width >= 100 && s.height >= 100, () => false)) ? buf : null);
+
+  const code = instagramCode(imageUrl) || (cdnCrop(imageUrl) && instagramCode(postUrl || ""));
+  if (code) return fromInstagram(code, signal, valid);
 
   const direct = await valid(await fromPage(imageUrl, signal));
   if (direct) return direct;

@@ -1322,7 +1322,7 @@ function mascoteBanner(job, isReview) {
         <dl>${rows.map(([k, v]) => `<dt>${esc(label[k] || k)}</dt><dd>${v}</dd>`).join("")}</dl></details>` : ""}
     </div>
     <div class="banner-actions">
-      ${!job.image && job.source_image_url ? `<button type="button" class="btn sm" id="mascote-img">${icon("refresh")}Buscar imagem</button>` : ""}
+      ${job.source_image_url ? `<button type="button" class="btn ${job.image ? "secondary " : ""}sm" id="mascote-img">${icon("refresh")}${job.image ? "Buscar imagem de novo" : "Buscar imagem"}</button>` : ""}
       ${job.source_url ? `<a class="btn secondary sm" href="${esc(job.source_url)}" target="_blank" rel="noopener">${icon("external")}Ver original</a>` : ""}
       ${job.source_image_url ? `<a class="btn secondary sm" href="${esc(job.source_image_url)}" target="_blank" rel="noopener">${icon("image")}Ver imagem</a>` : ""}
     </div>

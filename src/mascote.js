@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import { db, nowIso } from "./db.js";
 import { getSetting, setSetting } from "./settings.js";
 import { textHash, findDuplicate } from "./importer.js";
-import { saveImage, imageHash, imageSize, enhanceBuffer } from "./services/images.js";
-import { findJobImage } from "./services/pageimage.js";
+import { saveImage, imageHash, imageSize, enhanceBuffer, readImageBuffer, deleteImageIfUnused } from "./services/images.js";
+import { findJobImage, instagramCode, instagramPreview, samePicture } from "./services/pageimage.js";
 import { addJobTags, removeUnusedTags } from "./tags.js";
 import { requestAutoText } from "./autotext.js";
 
@@ -132,6 +132,58 @@ export async function fetchJobImage(job) {
   return buffer ? storeImage(buffer) : null;
 }
 
+const PREVIEW_SIDES = [640, 1280]; // a prévia recortada do Instagram, como veio ou depois da melhoria automática
+const REPAIR_PAUSE_MS = 4000; // poucos acessos por minuto ao Instagram
+
+/**
+ * Vagas do Instagram que entraram com a prévia recortada (640x640) ganham a arte inteira. Roda ao iniciar
+ * o servidor e confere cada vaga uma vez: só troca a imagem se ela ainda for a prévia do post, e nunca uma enviada ou gerada
+ * depois. Publicações já agendadas continuam com a imagem com que foram criadas.
+ */
+export async function repairInstagramImages({ pause = REPAIR_PAUSE_MS } = {}) {
+  const jobs = db
+    .prepare("SELECT id, image, source_url, source_image_url FROM jobs WHERE source = 'mascote' AND image IS NOT NULL AND image_checked = 0 ORDER BY id DESC")
+    .all();
+  const done = db.prepare("UPDATE jobs SET image_checked = 1 WHERE id = ?");
+  let fixed = 0;
+  let failures = 0; // seguidas
+  for (const job of jobs) {
+    try {
+      const link = [job.source_image_url, job.source_url].find((u) => instagramCode(u || ""));
+      const stored = link ? readImageBuffer(job.image) : null;
+      const size = stored ? await imageSize(stored) : null;
+      if (!size || size.width !== size.height || !PREVIEW_SIDES.includes(size.width)) {
+        done.run(job.id);
+        continue;
+      }
+      const preview = await instagramPreview(link);
+      const cropped = preview && (await samePicture(stored, preview));
+      const buffer = cropped ? await findJobImage(link, job.source_url) : null;
+      if (!preview || (cropped && !buffer)) {
+        // Post apagado ou Instagram fora do alcance: fica para a próxima inicialização do servidor.
+        if (++failures >= 5) break;
+      } else {
+        failures = 0;
+        if (buffer) {
+          const image = await storeImage(buffer);
+          const hash = await imageHash(buffer).catch(() => null);
+          // A imagem pode ter sido trocada no editor durante a busca: nesse caso, fica a do administrador.
+          const saved = db.prepare("UPDATE jobs SET image = ?, image_hash = ? WHERE id = ? AND image = ?").run(image, hash, job.id, job.image);
+          if (saved.changes) fixed++;
+          deleteImageIfUnused(db, saved.changes ? job.image : image);
+        }
+        done.run(job.id);
+      }
+    } catch (err) {
+      done.run(job.id);
+      console.warn(`[mascote] imagem da vaga #${job.id}: ${err.message}`);
+    }
+    await new Promise((r) => setTimeout(r, pause));
+  }
+  if (fixed) console.log(`[mascote] ${fixed} vaga(s) do Instagram agora com a imagem inteira`);
+  return fixed;
+}
+
 function record(key, status, { jobId = null, title = null, detail = null, payload }) {
   db.prepare(
     `INSERT OR IGNORE INTO mascote_items (key, job_id, status, title, detail, payload, received_at)
@@ -171,8 +223,8 @@ export async function importItem(raw) {
       .prepare(
         `INSERT INTO jobs (title, company, location, text, image, status, source, source_url, source_posted_at,
                            source_caption, source_name, source_origin, source_city, source_image_url,
-                           image_hash, text_hash, duplicate_of, kind)
-         VALUES (?, ?, ?, ?, ?, 'review', 'mascote', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'job')`
+                           image_hash, text_hash, duplicate_of, kind, image_checked)
+         VALUES (?, ?, ?, ?, ?, 'review', 'mascote', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'job', 1)`
       )
       .run(
         v.titulo, v.empresa, city, text, image, v.link_post, v.data_publicacao, text,
