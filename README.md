@@ -9,7 +9,7 @@ Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e p
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003B57?logo=sqlite&logoColor=white)
-![Claude](https://img.shields.io/badge/IA-Claude%20API-D97757)
+![OpenRouter](https://img.shields.io/badge/IA-OpenRouter-EA580C)
 ![Docker](https://img.shields.io/badge/Docker-multi--stage-2496ED?logo=docker&logoColor=white)
 ![WhatsApp](https://img.shields.io/badge/WhatsApp-Evolution%20API-25D366?logo=whatsapp&logoColor=white)
 ![Instagram](https://img.shields.io/badge/Instagram-Graph%20API-E4405F?logo=instagram&logoColor=white)
@@ -19,7 +19,7 @@ Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e p
 
 </div>
 
-> **English summary.** Central Vaga Certa is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let Claude write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API and to the feed, stories and reels of connected Instagram accounts (Content Publishing API, with reels rendered from the poster by ffmpeg). Approved jobs can be queued to Instagram automatically, non-job posts (tips, announcements) have their own library, affiliate deals from the Shopee Affiliate Open API (search, price and commission data, one tracked short link per group) can be posted to deal groups, and every AI call is metered with tokens and estimated cost. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
+> **English summary.** Central Vaga Certa is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let an AI model (through OpenRouter) write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API and to the feed, stories and reels of connected Instagram accounts (Content Publishing API, with reels rendered from the poster by ffmpeg). Approved jobs can be queued to Instagram automatically, non-job posts (tips, announcements) have their own library, affiliate deals from the Shopee Affiliate Open API (search, price and commission data, one tracked short link per group) can be posted to deal groups, and every AI call is metered with tokens and estimated cost. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
 
 ---
 
@@ -47,25 +47,25 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | Área | Funcionalidades |
 |---|---|
 | **Biblioteca de vagas** | Cadastro com imagem e/ou texto, busca, status (*Para revisar*, *Aprovada*, *Arquivada*), ordenação por última atualização, próximo agendamento ou último envio, contador de publicações por vaga. |
-| **IA (Claude)** | Lê a **imagem** da vaga e escreve a publicação já formatada para o WhatsApp (*negrito*, emojis, seções), sem inventar dados. A partir do **texto**, extrai o conteúdo e gera uma **arte** com a identidade visual da marca. Aceita instruções ("tom formal", "destacar PCD"). |
+| **IA** | Pela OpenRouter, com uma chave só e o modelo que você escolher em Configurações (ou, se preferir, com chaves separadas da Anthropic e da OpenAI). Lê a **imagem** da vaga e escreve a publicação já formatada para o WhatsApp (*negrito*, emojis, seções), sem inventar dados. A partir do **texto**, extrai o conteúdo e gera uma **arte** com a identidade visual da marca. Aceita instruções ("tom formal", "destacar PCD"). |
 | **Importação do Instagram** | Acompanha perfis comerciais de páginas de vagas (Business Discovery da Graph API). Posts novos do feed entram em *Para revisar* com imagem e legenda originais, a cada N minutos. |
 | **Sem duplicatas** | O mesmo post nunca entra duas vezes. Legendas idênticas são ignoradas, e artes muito parecidas entram com aviso de *possível duplicata*. |
 | **Revisão** | Só vagas aprovadas podem ser publicadas. A revisão permite aprovar, editar, restaurar a legenda original ou descartar. |
-| **Imagem** | Melhoria de qualidade local (ampliação + nitidez, sem alterar o conteúdo) ou restauração com IA (OpenAI, opcional), sempre com *desfazer*. |
+| **Imagem** | Melhoria de qualidade local (ampliação + nitidez, sem alterar o conteúdo) ou restauração com IA (opcional), sempre com *desfazer*. |
 | **Publicação** | Envio imediato ou agendado para grupos de WhatsApp e contas do Instagram no mesmo envio, com o texto editável, prévia fiel de cada canal e rodapé automático nas vagas (outros posts vão sem rodapé). |
 | **Instagram: feed, stories e reels** | Publica nas contas profissionais conectadas. A arte é adaptada a cada formato (4:5 no feed, 9:16 com fundo desfocado no story) e o Reels é um vídeo vertical gerado da própria arte. A legenda sai sem a formatação do WhatsApp e ganha um rodapé de hashtags. |
 | **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. A conta pode receber todas as vagas ou só as que têm certas tags (ex.: a cidade da página). Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
 | **Outros posts** | Biblioteca separada para avisos, dicas e divulgações que não são vagas, com texto e arte por IA (rótulos como *DICA* ou *AVISO*) e o mesmo fluxo de publicação. |
 | **Achadinhos (afiliados)** | Ofertas da Shopee pelo link do produto ou pela busca da API de afiliados (preço, desconto, comissão e vendas), com texto montado por um modelo editável ou pela IA e imagem com a foto do produto ou uma arte com preço. Cada grupo recebe um link com sub IDs próprios, para o relatório da Shopee mostrar qual grupo vendeu. Também aceita cadastro manual, sem a API. |
 | **Posts prontos (Lomadee)** | O painel busca produtos por tema na API de afiliados da Lomadee e deixa posts prontos para os grupos, com foto, descrição curta, preço, desconto e link de afiliado. Há filtros de loja, desconto e preço, e a fila é reposta toda manhã sem repetir produtos. Ao publicar, cada grupo recebe um link com identificador próprio. |
-| **Modelos de IA** | Prompts salvos para gerar as artes no seu padrão visual, com o gerador escolhido por modelo: Claude + SVG (o Claude desenha a arte em vetor, com os textos sempre corretos), OpenRouter (Gemini, Seedream, FLUX, GPT Image…) ou OpenAI, com campos como `{titulo}` e `{destaques}` preenchidos a partir do texto e arte de referência opcional, e modelos de descrição com estrutura e tom fixos para o texto gerado pelo Claude. Cada tipo pode ter um modelo padrão para vagas e outro para posts. |
+| **Modelos de IA** | Prompts salvos para gerar as artes no seu padrão visual, com o gerador escolhido por modelo: desenho em SVG (a IA de texto desenha a arte em vetor, com os textos sempre corretos) ou gerador de imagem (Gemini, Seedream, FLUX, GPT Image…), com campos como `{titulo}` e `{destaques}` preenchidos a partir do texto e arte de referência opcional, e modelos de descrição com estrutura e tom fixos para o texto gerado pela IA. Cada tipo pode ter um modelo padrão para vagas e outro para posts. |
 | **Vagas do Mascote** | Um workflow do n8n entrega vagas captadas em outras fontes (Facebook, sites…) por `POST /api/inbound/mascote`, com token. Elas entram para revisão com fonte, origem, data da publicação, link e o payload completo, e ganham a tag da cidade. A imagem é baixada do link recebido ou do post original, quando está aberta ao público (posts de grupos fechados entram sem imagem). Cada vaga já chega com o texto escrito pela IA no modelo padrão (o original fica guardado e pode ser restaurado). |
 | **Match** | Revisão das Vagas do Mascote em cartões, feita para o celular: arraste para a esquerda para arquivar ou para a direita para aprovar e publicar. Ao aprovar, editar texto e dados é opcional; quando e onde publicar são obrigatórios, com os destinos que combinam com as tags da vaga já marcados. Dá para pular, desfazer e filtrar por tag, com o dedo, o mouse ou o teclado. |
 | **Tags por perfil** | Perfis do Instagram acompanhados recebem tags (ex.: cidade), uma a uma ou em lote, e a biblioteca de vagas filtra pela tag do perfil de origem. |
 | **Grupos por finalidade** | Cada grupo do WhatsApp recebe vagas e posts, achadinhos ou os dois. Com tags (ex.: cidade), o grupo só vem marcado nas vagas que têm uma delas; sem tags, vem sempre desmarcado. Grupos novos do número entram na lista sozinhos. |
 | **Agendamentos** | Alterar a data, editar, enviar agora ou cancelar, a partir da biblioteca, do editor da vaga ou da agenda. |
 | **Histórico** | Resultado por destino (grupo ou conta e formato do Instagram, com link do post), erros detalhados e reenvio apenas das falhas. |
-| **Custos de IA** | Tokens e custo estimado de cada chamada ao Claude e à OpenAI, por dia, tipo de uso, modelo e administrador, com projeção para 30 dias e conversão para reais. |
+| **Custos de IA** | Tokens e custo de cada chamada à IA (na OpenRouter, o valor que ela informa; nas chamadas diretas, estimado), por dia, tipo de uso, modelo e administrador, com projeção para 30 dias e conversão para reais. |
 | **Administração** | Vários administradores, sessões seguras, configurações pelo painel ou por variáveis de ambiente. |
 
 ## Telas
@@ -97,7 +97,7 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
   </tr>
   <tr>
     <td><img src="docs/screenshots/instagram.jpg" alt="Importação do Instagram"><br><sub><b>Importação</b>: perfis acompanhados e conexão com a Meta Graph API.</sub></td>
-    <td align="center"><img src="docs/screenshots/arte-gerada.png" alt="Arte gerada" width="300"><br><sub><b>Arte gerada</b>: o Claude extrai o conteúdo e o servidor desenha o card com layout adaptativo (SVG → PNG).</sub></td>
+    <td align="center"><img src="docs/screenshots/arte-gerada.png" alt="Arte gerada" width="300"><br><sub><b>Arte gerada</b>: a IA extrai o conteúdo e o servidor desenha o card com layout adaptativo (SVG → PNG).</sub></td>
   </tr>
 </table>
 
@@ -121,8 +121,8 @@ flowchart LR
     db[("SQLite + uploads<br/>volume persistente")]
   end
 
-  claude["Claude API<br/>visão + JSON estruturado"]
-  openai["OpenAI Images<br/>(opcional)"]
+  openrouter["OpenRouter<br/>textos, visão e imagens"]
+  direct["Anthropic e OpenAI<br/>(alternativa)"]
   meta["Meta Graph API<br/>Business Discovery<br/>Content Publishing"]
   evo["Evolution API"]
   wpp(["📱 Grupos de WhatsApp"])
@@ -132,8 +132,8 @@ flowchart LR
   api --- db
   sched --- db
   imp --- db
-  api --> claude
-  api --> openai
+  api --> openrouter
+  api -.-> direct
   api --> img
   imp --> meta
   imp --> img
@@ -177,7 +177,7 @@ flowchart TD
 
 **IA com saída estruturada e sem "alucinação" de dados.** Os prompts proíbem inventar salário, contato ou requisitos, e as respostas usam `output_config.format` com JSON Schema. O resultado preenche título, empresa, local e texto sem *parsing* frágil. Esforço baixo e *fallback* do lado do servidor deixam cada chamada rápida e barata (centavos por vaga).
 
-**Arte da vaga sem modelo de geração de imagem.** Em vez de pedir uma imagem a um modelo, que costuma errar o texto, o Claude extrai só o conteúdo (cargo, destaques, chamada) e o servidor renderiza um template SVG com quebra de linha e layout adaptativo (reduz fonte e espaçamento e corta destaques até caber), convertido em PNG pelo `sharp`. O texto sai sempre legível e com a identidade visual da marca. A geração por IA (OpenAI) continua disponível como opção.
+**Arte da vaga sem modelo de geração de imagem.** Em vez de pedir uma imagem a um modelo, que costuma errar o texto, a IA extrai só o conteúdo (cargo, destaques, chamada) e o servidor renderiza um template SVG com quebra de linha e layout adaptativo (reduz fonte e espaçamento e corta destaques até caber), convertido em PNG pelo `sharp`. O texto sai sempre legível e com a identidade visual da marca. A ilustração por IA continua disponível como opção.
 
 **Duplicatas: medir antes de automatizar.** O primeiro desenho descartava automaticamente artes parecidas usando *perceptual hash*. Os testes mostraram que duas vagas **diferentes** feitas no mesmo template visual ficam tão próximas quanto um repost recomprimido, porque só o texto muda. A regra final:
 - ID do post do Instagram → nunca importa duas vezes.
@@ -208,14 +208,14 @@ flowchart TD
 |---|---|
 | Back-end | Node.js 22, Express 5, better-sqlite3 (WAL), multer, bcryptjs |
 | Imagens e vídeo | sharp (SVG → PNG, Lanczos, normalização, nitidez, dHash) · ffmpeg (`ffmpeg-static`, Reels a partir da arte) |
-| IA | Claude API (`@anthropic-ai/sdk`, visão + saída estruturada) · OpenAI Images (opcional) |
+| IA | OpenRouter (visão + saída estruturada + imagens) · alternativa: Claude API (`@anthropic-ai/sdk`) e OpenAI Images |
 | Integrações | Evolution API v1/v2 (WhatsApp) · Meta Graph API v27 (Business Discovery e Content Publishing) · Shopee Affiliate Open API (GraphQL) · Lomadee Affiliate API (REST) |
 | Front-end | HTML, CSS e JavaScript puro (sem framework e sem build) |
 | Infra | Docker multi-stage com healthcheck · Coolify · Traefik (Swarm) · nginx · Let's Encrypt |
 
 ## Como rodar
 
-**Requisitos:** Node.js 20+ (ou Docker), uma instância da [Evolution API](https://doc.evolution-api.com/) e uma chave da [API da Anthropic](https://console.anthropic.com). Chave da OpenAI e token da Meta são opcionais.
+**Requisitos:** Node.js 20+ (ou Docker), uma instância da [Evolution API](https://doc.evolution-api.com/) e uma chave da [OpenRouter](https://openrouter.ai/settings/keys) com créditos. O token da Meta é opcional.
 
 ```bash
 npm install
@@ -229,7 +229,7 @@ cp .env.example .env
 npm start
 ```
 
-Abra `http://localhost:3000`, crie o primeiro administrador e configure a Evolution API e a chave da Anthropic em **Configurações**. As chaves também podem vir do `.env`; quando definidas lá, têm prioridade e ficam bloqueadas no painel.
+Abra `http://localhost:3000`, crie o primeiro administrador e configure a Evolution API e a chave da OpenRouter em **Configurações**. As chaves também podem vir do `.env`; quando definidas lá, têm prioridade e ficam bloqueadas no painel.
 
 ### Demonstração com dados fictícios
 
@@ -268,9 +268,10 @@ Peça acesso à **Open API** no portal de afiliados da Shopee (affiliate.shopee.
 | `PORT`, `DATA_DIR`, `COOKIE_SECURE` | Porta, pasta de dados e cookie seguro (HTTPS) |
 | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `EVOLUTION_API_VERSION` | Conexão com o WhatsApp |
 | `ALERT_WHATSAPP` | Número que recebe o aviso quando o WhatsApp é pareado de novo (opcional: também pode ser definido no painel) |
-| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | IA de texto e de conteúdo das artes |
-| `OPENAI_API_KEY`, `IMAGE_PROVIDER` | Ilustração e restauração de imagem com IA (opcional) |
-| `OPENROUTER_API_KEY` | Geradores de imagem da OpenRouter nos Modelos de IA (opcional) |
+| `OPENROUTER_API_KEY`, `OPENROUTER_TEXT_MODEL` | IA de textos e imagens (os outros modelos são escolhidos em Configurações) |
+| `AI_PROVIDER` | `openrouter` (padrão) ou `direct` (chaves separadas da Anthropic e da OpenAI) |
+| `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `OPENAI_API_KEY` | Usadas só com `AI_PROVIDER=direct` |
+| `IMAGE_PROVIDER` | Arte padrão: `card` (marca) ou `openai` (ilustração com IA) |
 | `MASCOTE_TOKEN` | Token que o n8n envia ao entregar as Vagas do Mascote (opcional: também pode ser gerado no painel) |
 | `META_ACCESS_TOKEN`, `IG_BUSINESS_ID`, `GRAPH_API_VERSION` | Importação e publicação no Instagram (opcional) |
 | `SHOPEE_APP_ID`, `SHOPEE_SECRET` | API de afiliados da Shopee (opcional; também podem ser definidos no painel) |
@@ -293,7 +294,8 @@ src/
   importer.js            importação do Instagram e detecção de duplicatas
   routes/                auth · vagas, posts e IA · publicações · Instagram · achadinhos · custos · sistema
   services/
-    ai.js                Claude (texto e conteúdo da arte) e OpenAI (opcional)
+    ai.js                Textos, artes e imagens com IA, no provedor escolhido
+    openrouter.js        Cliente da OpenRouter (modelos, textos em JSON e imagens)
     card.js              arte da vaga, do post ou da oferta: template SVG adaptativo → PNG
     shopee.js            cliente da API de afiliados da Shopee (GraphQL assinado)
     evolution.js         cliente da Evolution API (v1 e v2)

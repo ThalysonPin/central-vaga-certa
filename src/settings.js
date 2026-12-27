@@ -10,12 +10,15 @@ export const SETTINGS = {
   evolution_instance: { env: "EVOLUTION_INSTANCE", secret: false, default: "" },
   evolution_version: { env: "EVOLUTION_API_VERSION", secret: false, default: "v2" },
   alert_whatsapp: { env: "ALERT_WHATSAPP", secret: false, default: "" }, // recebe o aviso quando o número é pareado de novo
+  // Quem atende a IA: openrouter (textos e imagens com uma chave só) | direct (Anthropic e OpenAI, cada uma com a sua)
+  ai_provider: { env: "AI_PROVIDER", secret: false, default: "openrouter" },
   anthropic_api_key: { env: "ANTHROPIC_API_KEY", secret: true, default: "" },
   openai_api_key: { env: "OPENAI_API_KEY", secret: true, default: "" },
-  // OpenRouter: acesso a vários geradores de imagem (Gemini "Nano Banana", Seedream, FLUX, GPT Image…) com uma chave só
   openrouter_api_key: { env: "OPENROUTER_API_KEY", secret: true, default: "" },
+  openrouter_text_model: { env: "OPENROUTER_TEXT_MODEL", secret: false, default: "google/gemini-4-hydrogen" }, // textos e leitura de imagens
+  openrouter_svg_model: { env: null, secret: false, default: "" }, // arte em SVG (vazio = o mesmo dos textos)
   openrouter_image_model: { env: null, secret: false, default: "google/gemini-2.5-flash-image" },
-  image_provider: { env: "IMAGE_PROVIDER", secret: false, default: "card" }, // card | openai
+  image_provider: { env: "IMAGE_PROVIDER", secret: false, default: "card" }, // card | openai (ilustração com IA, em qualquer provedor)
   brand_name: { env: null, secret: false, default: "Central Vaga Certa" },
   brand_color: { env: null, secret: false, default: "#1f4fd8" },
   message_footer: {
@@ -94,6 +97,15 @@ export function getSetting(key) {
   return row && row.value !== null ? row.value : def.default;
 }
 
+/**
+ * Provedor em uso. Com a OpenRouter escolhida mas ainda sem chave, uma instalação que já tem a chave da
+ * Anthropic continua nela até a chave da OpenRouter ser salva, para a IA não parar.
+ */
+export function aiProvider() {
+  if (getSetting("ai_provider") === "direct") return "direct";
+  return !getSetting("openrouter_api_key") && getSetting("anthropic_api_key") ? "direct" : "openrouter";
+}
+
 export function setSetting(key, value) {
   if (!SETTINGS[key]) throw new Error(`Configuração desconhecida: ${key}`);
   setStmt.run(key, value ?? "");
@@ -118,5 +130,6 @@ export function publicSettings() {
       fromEnv,
     };
   }
+  out.ai_provider.effective = aiProvider();
   return out;
 }

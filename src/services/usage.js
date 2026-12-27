@@ -87,11 +87,12 @@ export function recordAnthropicUsage(response, { operation, adminId = null, outc
   }
 }
 
-/** Registra o uso de uma imagem gerada pela OpenRouter (ela informa o custo em USD em usage.cost). */
-export function recordOpenRouterUsage(data, { operation, model, adminId = null } = {}) {
+/** Registra o uso de uma chamada à OpenRouter, de texto ou de imagem (ela informa o custo em USD em usage.cost). */
+export function recordOpenRouterUsage(data, { operation, model, adminId = null, outcome = "ok" } = {}) {
   const usage = data?.usage || {};
+  const cacheRead = usage.prompt_tokens_details?.cached_tokens || 0;
   const cost = typeof usage.cost === "number" ? usage.cost : null;
-  save({ provider: "openrouter", model, operation, input: usage.prompt_tokens || 0, output: usage.completion_tokens || 0, cost, adminId });
+  save({ provider: "openrouter", model, operation, input: Math.max(0, (usage.prompt_tokens || 0) - cacheRead), cacheRead, output: usage.completion_tokens || 0, cost, adminId, outcome });
 }
 
 /** Registra o uso de uma chamada à API de imagens da OpenAI. */
@@ -115,9 +116,10 @@ export const OPERATION_LABEL = {
   offer_text: "Texto de achadinho",
   card: "Arte de vaga (conteúdo)",
   card_post: "Arte de post (conteúdo)",
-  image: "Ilustração (OpenAI)",
-  image_template: "Imagem por modelo (OpenAI)",
-  image_openrouter: "Imagem por modelo (OpenRouter)",
-  image_svg: "Arte SVG por modelo (Claude)",
-  enhance: "Restauração de imagem (OpenAI)",
+  image: "Ilustração",
+  image_template: "Imagem por modelo",
+  image_openrouter: "Imagem por modelo",
+  image_svg: "Arte em SVG por modelo",
+  enhance: "Restauração de imagem",
+  test: "Teste da IA",
 };

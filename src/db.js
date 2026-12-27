@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS ig_accounts (
 CREATE TABLE IF NOT EXISTS ai_usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  provider TEXT NOT NULL,                         -- anthropic | openai
+  provider TEXT NOT NULL,                         -- anthropic | openai | openrouter
   model TEXT NOT NULL,
   operation TEXT NOT NULL,                        -- job_text | post_text | card | card_post | image | enhance
   input_tokens INTEGER NOT NULL DEFAULT 0,
@@ -245,7 +245,7 @@ CREATE INDEX IF NOT EXISTS idx_ig_source_tags_tag ON ig_source_tags(tag_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_source_username ON jobs(source_username COLLATE NOCASE);
 `);
 
-// Modelos de prompt salvos pelo administrador: estilo das imagens geradas (OpenAI) e das descrições (Claude).
+// Modelos de prompt salvos pelo administrador: estilo das imagens geradas e das descrições.
 db.exec(`
 CREATE TABLE IF NOT EXISTS prompt_templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -262,7 +262,7 @@ CREATE TABLE IF NOT EXISTS prompt_templates (
 );
 CREATE INDEX IF NOT EXISTS idx_prompt_templates_type ON prompt_templates(type, kind);
 `);
-// Gerador de cada modelo de imagem: openai (gpt-image-1) | openrouter (modelo escolhido) | svg (arte desenhada pelo Claude)
+// Gerador de cada modelo de imagem: openai (gpt-image-1) | openrouter (modelo escolhido) | svg (arte desenhada pela IA de texto)
 addColumn("prompt_templates", "engine", "TEXT NOT NULL DEFAULT 'openai'");
 addColumn("prompt_templates", "model", "TEXT"); // modelo da OpenRouter (vazio = o padrão das Configurações)
 

@@ -3,6 +3,9 @@ import { db, nowIso } from "../db.js";
 import { hashPassword, verifyPassword } from "../auth.js";
 import { validateAdmin } from "./auth.js";
 import { SETTINGS, publicSettings, setSetting } from "../settings.js";
+import { testOpenRouter } from "../services/ai.js";
+import { modelOptions } from "../services/openrouter.js";
+import { MODEL_ID } from "../templates.js";
 import { connectionState, sendText } from "../services/evolution.js";
 import { parseMoney } from "../offers.js";
 import { parseKeywords } from "../lomadee.js";
@@ -85,6 +88,15 @@ router.put("/settings", (req, res) => {
       if (!n) return res.status(400).json({ error: "Preço máximo inválido. Ex.: 500" });
       value = String(n);
     }
+    if (key === "ai_provider" && !["openrouter", "direct"].includes(value)) {
+      return res.status(400).json({ error: "Escolha de onde vem a IA." });
+    }
+    if (/^openrouter_\w+_model$/.test(key)) {
+      if (!value) value = def.default;
+      if (value && !MODEL_ID.test(value)) {
+        return res.status(400).json({ error: `Modelo da OpenRouter inválido: "${value.slice(0, 80)}". Use o ID completo, ex.: google/gemini-4-hydrogen` });
+      }
+    }
     if (key === "lomadee_keywords") value = parseKeywords(value).join(", ");
     if (key === "usd_brl" && value) {
       const n = Number(value.replace(",", "."));
@@ -100,6 +112,11 @@ router.put("/settings", (req, res) => {
   }
   res.json(publicSettings());
 });
+
+// --- OpenRouter ------------------------------------------------------------
+router.get("/ai/models", async (req, res) => res.json(await modelOptions()));
+
+router.post("/ai/test", async (req, res) => res.json(await testOpenRouter({ adminId: req.admin.id })));
 
 // --- Evolution API / grupos ------------------------------------------------
 router.get("/evolution/status", async (req, res) => {

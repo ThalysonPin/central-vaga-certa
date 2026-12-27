@@ -10,11 +10,11 @@ import {
   enhanceBuffer,
   deleteImageIfUnused,
 } from "../services/images.js";
-import { generatePostText, generateCardContent, generateOpenAIImage, generateTemplateImage, generateOpenRouterImage, generateSvgArt, enhanceOpenAIImage } from "../services/ai.js";
+import { generatePostText, generateCardContent, generateIllustration, generateTemplateImage, generateOpenRouterImage, generateSvgArt, restoreImage } from "../services/ai.js";
 import { resolveTemplate, fillImagePrompt, SIZES, ASPECTS, CANVAS } from "../templates.js";
 import { jobHashes, findDuplicate } from "../importer.js";
 import { renderCard } from "../services/card.js";
-import { getSetting } from "../settings.js";
+import { getSetting, aiProvider } from "../settings.js";
 import { queueAutoPosts } from "../automation.js";
 import { attachOffers } from "../offers.js";
 import { jobTagFilter, attachTags, tagCounts, setJobTags } from "../tags.js";
@@ -88,11 +88,12 @@ router.post("/ai/image", async (req, res) => {
   // Modelo de imagem: escolhido no editor ou o marcado como padrão; provider "card"/"openai" usa o gerador embutido
   const template = req.body?.provider ? resolveTemplate("image", kind, req.body?.template_id ?? "system") : resolveTemplate("image", kind, req.body?.template_id);
   if (template) {
-    const engine = template.engine || "openai";
+    // Com a OpenRouter atendendo a IA, os modelos feitos para a OpenAI usam o gerador de imagem padrão dela
+    const engine = template.engine === "openai" && aiProvider() === "openrouter" ? "openrouter" : template.engine || "openai";
     const reference = template.reference_image ? readImageBuffer(template.reference_image) : null;
     const info = { id: template.id, name: template.name, engine };
     if (engine === "svg") {
-      // Claude desenha a arte inteira em SVG (sem gerador de imagem externo)
+      // A IA desenha a arte inteira em SVG (sem gerador de imagem externo)
       const [width, height] = CANVAS[template.size] || CANVAS.vertical;
       const art = await generateSvgArt({
         text, instructions, template, kind, width, height, reference,
@@ -109,9 +110,8 @@ router.post("/ai/image", async (req, res) => {
     const prompt = fillImagePrompt(template, card, brandName);
     const buffer = engine === "openrouter"
       ? await generateOpenRouterImage(prompt, {
-          model: template.model || getSetting("openrouter_image_model"),
+          model: template.model,
           aspectRatio: ASPECTS[template.size] || ASPECTS.vertical,
-          size: SIZES[template.size] || SIZES.vertical,
           quality: template.quality,
           reference,
           adminId: req.admin.id,
@@ -128,19 +128,19 @@ router.post("/ai/image", async (req, res) => {
   const card = await generateCardContent({ text, instructions, kind, adminId: req.admin.id });
   const buffer =
     provider === "openai"
-      ? await generateOpenAIImage(card, brandName, { adminId: req.admin.id })
+      ? await generateIllustration(card, brandName, { adminId: req.admin.id })
       : await renderCard(card, { brandName, brandColor: getSetting("brand_color") });
   res.json({ image: await saveImage(buffer), card, provider });
 });
 
 // Melhorar a qualidade de uma imagem existente: "local" (nitidez/ampliação, sem alterar conteúdo)
-// ou "openai" (restauração com IA). Gera uma nova imagem; a original continua disponível para desfazer.
+// ou "ai" (restauração com IA). Gera uma nova imagem; a original continua disponível para desfazer.
 router.post("/images/enhance", async (req, res) => {
   const { image, mode = "local" } = req.body || {};
   const buffer = image ? readImageBuffer(image) : null;
   if (!buffer) return res.status(400).json({ error: "Imagem não encontrada." });
   const before = await imageSize(buffer);
-  const out = mode === "openai" ? await enhanceOpenAIImage(buffer, { adminId: req.admin.id }) : await enhanceBuffer(buffer);
+  const out = mode === "ai" ? await restoreImage(buffer, { adminId: req.admin.id }) : await enhanceBuffer(buffer);
   const name = await saveImage(out, { quality: 92 });
   const after = await imageSize(readImageBuffer(name));
   res.json({ image: name, mode, before, after });

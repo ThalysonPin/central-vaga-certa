@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "../db.js";
-import { getSetting } from "../settings.js";
+import { getSetting, aiProvider } from "../settings.js";
 import { CLAUDE_MODEL } from "../config.js";
 import { PRICES, OPERATION_LABEL } from "../services/usage.js";
 
@@ -81,7 +81,6 @@ router.get("/costs", (req, res) => {
   res.json({
     days,
     rate,
-    model: CLAUDE_MODEL,
     totals: {
       today: sumSince.get(startOfToday()),
       week,
@@ -97,7 +96,8 @@ router.get("/costs", (req, res) => {
     byModel,
     byAdmin,
     recent,
-    prices: {
+    // Tabela usada na estimativa das chamadas diretas; na OpenRouter o custo vem pronto em cada resposta
+    prices: aiProvider() === "openrouter" ? null : {
       anthropic: PRICES.anthropic[CLAUDE_MODEL] ? { model: CLAUDE_MODEL, ...PRICES.anthropic[CLAUDE_MODEL] } : null,
       openai: { model: "gpt-image-1", ...PRICES.openai["gpt-image-1"] },
     },

@@ -1,7 +1,7 @@
 {
   "name": "central-vaga-certa",
   "version": "1.0.0",
-  "description": "Biblioteca de vagas com IA e publicação automática em grupos de WhatsApp (Evolution API, Claude, Instagram Graph API)",
+  "description": "Biblioteca de vagas com IA e publicação automática em grupos de WhatsApp (Evolution API, OpenRouter, Instagram Graph API)",
   "type": "module",
   "main": "src/server.js",
   "scripts": {

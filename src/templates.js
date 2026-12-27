@@ -2,7 +2,7 @@ import { db, nowIso } from "./db.js";
 import { readImageBuffer, deleteImageIfUnused } from "./services/images.js";
 
 // Modelos de prompt do administrador.
-// - image: prompt para gerar a arte com a OpenAI, com campos como {titulo} e {destaques}
+// - image: prompt para gerar a arte com IA, com campos como {titulo} e {destaques}
 //   preenchidos pela IA a partir do texto; pode ter uma arte de referência do estilo.
 // - text: orientações de estrutura, tom e formatação para a IA escrever a descrição.
 
@@ -11,10 +11,11 @@ export const KINDS = ["job", "post"];
 export const SIZES = { vertical: "1024x1536", square: "1024x1024", horizontal: "1536x1024" };
 export const QUALITIES = ["medium", "high"];
 export const ENGINES = ["openai", "openrouter", "svg"];
-// Proporção (OpenRouter) e tela de desenho (arte SVG do Claude) de cada formato
+// Proporção (OpenRouter) e tela de desenho (arte em SVG) de cada formato
 export const ASPECTS = { vertical: "2:3", square: "1:1", horizontal: "3:2" };
 export const CANVAS = { vertical: [1080, 1620], square: [1080, 1080], horizontal: [1620, 1080] };
-const MODEL_ID = /^[a-z0-9][\w.\-]*\/[\w.\-:]+$/i;
+// "fornecedor/modelo", com variante opcional (":free") e "~" nos nomes que apontam para a versão mais nova
+export const MODEL_ID = /^(?=.{3,100}$)~?[a-z0-9][\w.\-]*\/[\w.\-:]+$/i;
 export const IMAGE_FIELDS = ["titulo", "empresa", "local", "salario", "destaques", "chamada", "etiqueta", "marca", "cena"];
 const PROMPT_MAX = 4000;
 
@@ -57,7 +58,7 @@ function validate(body, current = null) {
     if (!ENGINES.includes(out.engine)) throw new TemplateError("Gerador de imagem inválido.");
     if (out.engine === "openrouter") {
       out.model = String(body.model === undefined ? current?.model ?? "" : body.model ?? "").trim() || null;
-      if (out.model && (out.model.length > 100 || !MODEL_ID.test(out.model))) {
+      if (out.model && !MODEL_ID.test(out.model)) {
         throw new TemplateError('Modelo da OpenRouter inválido. Use o ID completo, ex.: "google/gemini-2.5-flash-image".');
       }
     }

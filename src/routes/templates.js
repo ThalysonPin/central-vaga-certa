@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { listTemplates, getTemplate, saveTemplate, deleteTemplate } from "../templates.js";
 
-// Modelos de prompt para gerar imagens (OpenAI) e descrições (Claude)
+// Modelos de prompt para gerar imagens e descrições com IA
 const router = Router();
 
 router.get("/templates", (req, res) => res.json(listTemplates(req.query.type)));
