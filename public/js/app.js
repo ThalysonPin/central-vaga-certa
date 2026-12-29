@@ -584,6 +584,7 @@ async function renderDashboard(view) {
       <a href="#/posts"><strong>${stats.posts}</strong> outros posts ativos</a>
       <a href="#/custos"><strong>${fmtUsd(stats.aiCostMonth)}</strong> de IA neste mês</a>
     </div>
+    <section class="card card-pad evo" id="evo" aria-label="Evolução no Instagram"><div class="muted">Carregando a evolução do Instagram…</div></section>
     <div class="grid-2" style="align-items:start;gap:20px">
       <section class="card card-pad">
         <div class="section-title"><h2>Próximas publicações</h2><a href="#/agendamentos" class="small">Ver todas</a></div>
@@ -608,6 +609,271 @@ async function renderDashboard(view) {
     </div>`;
   $$("[data-publish]", view).forEach((b) => (b.onclick = () => openPublish({ jobId: Number(b.dataset.publish) })));
   $("[data-tab-review]", view)?.addEventListener("click", () => (libraryState.tab = "review"));
+  renderEvolution($("#evo", view));
+}
+
+// ------------------------------------------------------------------ painel: evolução no Instagram
+const EVO_METRICS = {
+  followers: { label: "Seguidores", hint: "Total hoje", note: "Ganho de seguidores de cada página desde o início do período." },
+  reach: { label: "Alcance por dia", hint: "Média diária", note: "Contas que viram algum conteúdo, por dia." },
+  views: { label: "Visualizações", hint: "Soma do período", note: "Vezes que o conteúdo foi exibido, por dia." },
+  interactions: { label: "Interações", hint: "Soma do período", note: "Curtidas, comentários, compartilhamentos e salvamentos, por dia." },
+};
+// Ordem fixa e conferida para daltonismo; a cor é da página e não muda com o filtro
+const EVO_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+const evoState = { days: 30, metric: "followers", account: "" };
+const fmtDay = (day, opts = { day: "2-digit", month: "2-digit" }) => new Date(`${day}T12:00:00`).toLocaleDateString("pt-BR", opts);
+const fmtSigned = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtInt(Math.abs(n))}`;
+
+function evoDays(today, count, last) {
+  const base = Date.parse(`${today}T12:00:00Z`);
+  return Array.from({ length: count }, (_, i) => new Date(base - (last + count - 1 - i) * 86400_000).toISOString().slice(0, 10));
+}
+
+/** Resumo de uma página em uma métrica: valor do período e variação. */
+function evoSummary(account, key, { today, days }) {
+  const byDay = new Map(account.rows.map((r) => [r.day, r[key]]));
+  const read = (list) => list.map((d) => byDay.get(d) ?? null);
+  if (key === "followers") {
+    const list = evoDays(today, days + 1, 0);
+    const values = read(list);
+    const first = values.findIndex((v) => v !== null);
+    const last = values.findLastIndex((v) => v !== null);
+    return {
+      days: list, values, since: first >= 0 ? list[first] : null,
+      value: account.followers ?? values[last] ?? null,
+      delta: first >= 0 && last > first ? values[last] - values[first] : null,
+    };
+  }
+  const list = evoDays(today, days, 1);
+  const values = read(list);
+  const known = values.filter((v) => v !== null);
+  const before = read(evoDays(today, days, days + 1)).filter((v) => v !== null);
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const enough = days * 0.8; // com poucos dias, a comparação enganaria
+  return {
+    days: list, values,
+    value: !known.length ? null : key === "reach" ? mean(known) : known.reduce((s, v) => s + v, 0),
+    mean: known.length >= enough && before.length >= enough ? mean(known) : null,
+    before: known.length >= enough && before.length >= enough ? mean(before) : null,
+  };
+}
+
+/** Soma das páginas. A variação só usa as que têm dados dos dois períodos. */
+function evoTotal(list, key) {
+  const have = list.filter((s) => s.value !== null);
+  const value = have.length ? have.reduce((n, s) => n + s.value, 0) : null;
+  if (key === "followers") {
+    const moved = list.filter((s) => s.delta !== null);
+    return { value, delta: moved.length ? moved.reduce((n, s) => n + s.delta, 0) : null };
+  }
+  const pairs = list.filter((s) => s.before !== null);
+  const before = pairs.reduce((n, s) => n + s.before, 0);
+  return { value, change: before > 0 ? pairs.reduce((n, s) => n + s.mean, 0) / before - 1 : null };
+}
+const evoValue = (v) => (v === null ? "—" : fmtInt(Math.round(v)));
+function evoDelta(total) {
+  const n = total.delta ?? total.change ?? null;
+  if (n === null) return "";
+  const text = total.delta !== undefined ? fmtSigned(n) : `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtPct(Math.abs(n))}`;
+  return `<span class="evo-delta ${n > 0 ? "up" : n < 0 ? "down" : ""}">${text}</span>`;
+}
+
+function evoTicks(min, max) {
+  const raw = Math.max((max - min) / 4, 1);
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw);
+  const ticks = [];
+  for (let v = Math.floor(min / step) * step; ; v += step) {
+    ticks.push(v);
+    if (v >= max && ticks.length > 1) return ticks;
+  }
+}
+
+/** Gráfico de linhas com leitura por dia (mouse, toque ou setas do teclado). bridge: liga os pontos por cima dos dias sem dados. */
+function evoChart(el, { days, series, signed, zero, bridge, label }) {
+  const W = Math.max(el.clientWidth, 240);
+  const H = W < 520 ? 210 : 260;
+  const all = series.flatMap((s) => s.values).filter((v) => v !== null);
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const ticks = evoTicks(zero ? Math.min(0, min) : min, zero ? Math.max(0, max) : max);
+  const fmt = signed ? fmtSigned : fmtInt;
+  const left = Math.max(...ticks.map((t) => fmt(t).length)) * 7 + 12;
+  const box = { x0: left, x1: W - 10, y0: 10, y1: H - 26 };
+  const x = (i) => box.x0 + (days.length > 1 ? i / (days.length - 1) : 0.5) * (box.x1 - box.x0);
+  const y = (v) => box.y1 - ((v - ticks[0]) / (ticks.at(-1) - ticks[0])) * (box.y1 - box.y0);
+  const every = Math.ceil(days.length / Math.max(2, Math.floor((box.x1 - box.x0) / 64)));
+  const lines = series.map((s) => {
+    let path = "";
+    let dots = "";
+    s.values.forEach((v, i) => {
+      if (v === null) return;
+      const known = (list) => (bridge ? list.some((n) => n !== null) : (list.at(-1) ?? null) !== null);
+      const start = !known(s.values.slice(0, i));
+      const end = !known(s.values.slice(i + 1).reverse());
+      if (start && end) dots += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.color}"/>`;
+      path += `${start ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+    });
+    return `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
+  });
+  el.innerHTML = `
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+      ${ticks.map((t) => `<line x1="${box.x0}" x2="${box.x1}" y1="${y(t)}" y2="${y(t)}" class="evo-grid ${t === 0 ? "base" : ""}"/><text x="${box.x0 - 8}" y="${y(t) + 4}" text-anchor="end">${fmt(t)}</text>`).join("")}
+      ${days.map((d, i) => ((days.length - 1 - i) % every ? "" : `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === days.length - 1 && days.length > 1 ? "end" : i === 0 ? "start" : "middle"}">${fmtDay(d)}</text>`)).join("")}
+      ${lines.join("")}
+      <g class="evo-cursor" hidden><line y1="${box.y0}" y2="${box.y1}"/>${series.map((s) => `<circle r="4.5" fill="${s.color}"/>`).join("")}</g>
+    </svg><div class="evo-tip" hidden></div>`;
+  const cursor = $(".evo-cursor", el);
+  const tip = $(".evo-tip", el);
+  let at = null;
+  const hide = () => {
+    at = null;
+    cursor.setAttribute("hidden", "");
+    tip.hidden = true;
+  };
+  function show(i) {
+    at = Math.min(days.length - 1, Math.max(0, i));
+    cursor.removeAttribute("hidden");
+    $("line", cursor).setAttribute("x1", x(at));
+    $("line", cursor).setAttribute("x2", x(at));
+    $$("circle", cursor).forEach((c, n) => {
+      const v = series[n].values[at];
+      c.style.display = v === null ? "none" : "";
+      if (v !== null) {
+        c.setAttribute("cx", x(at));
+        c.setAttribute("cy", y(v));
+      }
+    });
+    tip.hidden = false;
+    tip.innerHTML = `<div class="small muted">${fmtDay(days[at], { weekday: "short", day: "2-digit", month: "2-digit" })}</div>${series
+      .map((s) => `<div class="evo-tip-row"><i style="background:${s.color}"></i><strong>${s.values[at] === null ? "sem dados" : fmt(s.values[at])}</strong><span>${esc(s.name)}${s.totals?.[at] != null ? ` · ${fmtInt(s.totals[at])}` : ""}</span></div>`).join("")}`;
+    const w = tip.offsetWidth;
+    tip.style.left = `${Math.max(0, Math.min(W - w, x(at) + (x(at) + w + 14 > W ? -w - 12 : 12)))}px`;
+  }
+  el.onpointermove = el.onpointerdown = (e) => {
+    const px = e.clientX - el.getBoundingClientRect().left;
+    show(Math.round(((px - box.x0) / (box.x1 - box.x0)) * (days.length - 1)));
+  };
+  el.onpointerleave = (e) => e.pointerType === "mouse" && hide();
+  el.onblur = hide;
+  el.onfocus = () => el.matches(":focus-visible") && show(days.length - 1);
+  el.onkeydown = (e) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    show((at ?? days.length - 1) + move);
+  };
+}
+
+async function renderEvolution(el) {
+  const load = () => api(`/instagram/metrics?days=${evoState.days}`);
+  let data;
+  try {
+    data = await load();
+  } catch (err) {
+    el.innerHTML = `<div class="notice warn">Não foi possível carregar a evolução do Instagram: ${esc(err.message)}</div>`;
+    return;
+  }
+  if (!el.isConnected) return;
+  if (!data.accounts.length) {
+    if (!data.configured) return el.remove();
+    el.innerHTML = `<div class="section-title"><h2>Evolução no Instagram</h2></div><p class="muted" style="margin:0">Nenhuma página conectada. <a href="#/instagram">Conectar contas</a></p>`;
+    return;
+  }
+
+  function draw() {
+    const { accounts, today, days } = data;
+    if (evoState.account && !accounts.some((a) => a.id === evoState.account)) evoState.account = "";
+    const color = (a) => EVO_COLORS[accounts.indexOf(a)] || "#a8a29e";
+    const shown = accounts.filter((a) => !evoState.account || a.id === evoState.account);
+    const key = evoState.metric;
+    const metric = EVO_METRICS[key];
+    const sums = Object.fromEntries(Object.keys(EVO_METRICS).map((k) => [k, new Map(accounts.map((a) => [a, evoSummary(a, k, { today, days })]))]));
+    const current = sums[key];
+    const one = shown.length === 1;
+    const gain = key === "followers" && !one;
+    // O ganho de seguidores precisa de dois dias para existir
+    const plotted = shown.filter((a) => current.get(a).values.filter((v) => v !== null).length > (gain ? 1 : 0)).slice(0, EVO_COLORS.length);
+    const series = plotted.map((a) => {
+      const s = current.get(a);
+      const first = s.values.find((v) => v !== null);
+      return {
+        name: `@${a.username}`, color: color(a),
+        values: gain ? s.values.map((v) => (v === null ? null : v - first)) : s.values,
+        totals: gain ? s.values : null,
+      };
+    });
+    const list = current.get(accounts[0]).days;
+    const errors = accounts.filter((a) => a.error);
+    const progress = Math.min(...accounts.map((a) => a.progress));
+    const checked = accounts.map((a) => a.checked_at).filter(Boolean).sort().at(-1);
+    const total = (k) => evoTotal(shown.map((a) => sums[k].get(a)), k);
+    const since = key === "followers" ? plotted.map((a) => current.get(a).since).sort()[0] : null;
+    const compared = key !== "followers" && shown.some((a) => current.get(a).before !== null);
+
+    el.innerHTML = `
+      <div class="section-title"><h2>Evolução no Instagram</h2>
+        <div class="tabs" role="group" aria-label="Período">${[7, 30, 90].map((d) => `<button type="button" data-days="${d}" aria-pressed="${d === days}" class="${d === days ? "active" : ""}">${d} dias</button>`).join("")}</div></div>
+      ${errors.length ? `<div class="notice warn"><strong>A Meta recusou a busca de ${errors.map((a) => `@${esc(a.username)}`).join(", ")}.</strong> ${esc(errors[0].error)} <a href="#/instagram">Abrir Instagram</a></div>`
+        : progress < 0.95 ? `<div class="notice">Buscando o histórico na Meta (${Math.round(progress * 100)}%). Os dias aparecem aos poucos, do mais recente para o mais antigo.</div>` : ""}
+      <div class="evo-tiles" role="group" aria-label="Métrica">${Object.entries(EVO_METRICS).map(([k, m]) => {
+        const t = total(k);
+        return `<button type="button" data-metric="${k}" aria-pressed="${k === key}"><span class="lbl">${m.label}</span><span class="evo-num"><strong>${evoValue(t.value)}</strong>${evoDelta(t)}</span><span class="small muted">${m.hint}</span></button>`;
+      }).join("")}</div>
+      <div class="evo-body ${accounts.length > 1 ? "" : "single"}">
+        <div class="evo-main">
+          <p class="small muted">${key === "followers" && one ? `Total de seguidores de @${esc(shown[0].username)}, por dia.` : metric.note}${key === "reach" && !one ? " Quem vê duas páginas conta duas vezes no total." : ""}${since > list[0] ? ` Dados desde ${fmtDay(since)}.` : ""}</p>
+          ${series.length ? `<div class="evo-chart" tabindex="0" aria-label="${esc(metric.label)} por dia. Use as setas para ler cada dia."></div>`
+            : `<div class="empty" style="padding:40px 16px">${errors.length ? "Sem dados para mostrar." : "Ainda não há dados suficientes deste período."}</div>`}
+        </div>
+        ${accounts.length > 1 ? `<div class="evo-pages" role="group" aria-label="Páginas">
+          <button type="button" data-account="" aria-pressed="${!evoState.account}"><i class="all"></i><span class="evo-name">Todas as páginas</span></button>
+          ${accounts.map((a) => `<button type="button" data-account="${esc(a.id)}" aria-pressed="${a.id === evoState.account}"><i style="background:${color(a)}"></i><span class="evo-name">@${esc(a.username)}</span><span class="evo-num"><strong>${evoValue(current.get(a).value)}</strong>${evoDelta(evoTotal([current.get(a)], key)) || '<span class="evo-delta">—</span>'}</span></button>`).join("")}
+        </div>` : ""}
+      </div>
+      ${series.length ? `<details class="evo-table"><summary>Ver os números por dia</summary><div class="table-scroll"><table class="table"><thead><tr><th>Dia</th>${plotted.map((a) => `<th>@${esc(a.username)}</th>`).join("")}</tr></thead>
+        <tbody>${list.map((d, i) => `<tr><td>${fmtDay(d)}</td>${plotted.map((a) => `<td>${evoValue(current.get(a).values[i])}</td>`).join("")}</tr>`).reverse().join("")}</tbody></table></div></details>` : ""}
+      <p class="small muted evo-foot">${compared ? `Variação em relação aos ${days} dias anteriores. ` : ""}Os números da Meta podem levar até 48 horas para fechar.${checked ? ` Atualizado ${esc(fmtRelative(checked))}.` : ""}</p>`;
+
+    const chart = $(".evo-chart", el);
+    if (chart) {
+      const options = { days: list, series, signed: gain, zero: gain || key !== "followers", bridge: key === "followers", label: `${metric.label}, de ${fmtDay(list[0])} a ${fmtDay(list.at(-1))}` };
+      let width = chart.clientWidth;
+      evoChart(chart, options);
+      const observer = new ResizeObserver(() => {
+        if (!chart.isConnected) return observer.disconnect();
+        if (chart.clientWidth === width) return;
+        width = chart.clientWidth;
+        evoChart(chart, options);
+      });
+      observer.observe(chart);
+    }
+    // Redesenha e devolve o foco ao botão usado
+    const pick = (attr, apply) => $$(`[data-${attr}]`, el).forEach((b) => (b.onclick = async () => {
+      await apply(b.dataset[attr]);
+      if (!el.isConnected) return;
+      const open = $(".evo-table", el)?.open;
+      draw();
+      if (open && $(".evo-table", el)) $(".evo-table", el).open = true;
+      $(`[data-${attr}="${CSS.escape(b.dataset[attr])}"]`, el)?.focus({ preventScroll: true });
+    }));
+    pick("metric", (v) => (evoState.metric = v));
+    pick("account", (v) => (evoState.account = v === evoState.account ? "" : v));
+    pick("days", async (v) => {
+      evoState.days = Number(v);
+      el.classList.add("evo-loading");
+      try {
+        const fresh = await load();
+        if (fresh.days === evoState.days) data = fresh;
+      } catch (err) {
+        evoState.days = data.days;
+        toast(err.message, "error");
+      }
+      el.classList.remove("evo-loading");
+    });
+  }
+  draw();
 }
 
 // ------------------------------------------------------------------ biblioteca

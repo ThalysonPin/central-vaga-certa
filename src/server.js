@@ -22,6 +22,7 @@ import { startWatchdog } from "./watchdog.js";
 import { startReadyPosts } from "./lomadee.js";
 import { startAutoText } from "./autotext.js";
 import { startGroupSync } from "./groups.js";
+import { startMetrics } from "./metrics.js";
 import { repairInstagramImages } from "./mascote.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
@@ -110,5 +111,6 @@ app.listen(PORT, () => {
   startReadyPosts();
   startAutoText();
   startGroupSync();
+  startMetrics();
   setTimeout(() => repairInstagramImages().catch((err) => console.error("[mascote]", err)), 60_000);
 });

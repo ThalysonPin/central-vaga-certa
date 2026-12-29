@@ -55,6 +55,7 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | **Publicação** | Envio imediato ou agendado para grupos de WhatsApp e contas do Instagram no mesmo envio, com o texto editável, prévia fiel de cada canal e rodapé automático nas vagas (outros posts vão sem rodapé). |
 | **Instagram: feed, stories e reels** | Publica nas contas profissionais conectadas. A arte é adaptada a cada formato (4:5 no feed, 9:16 com fundo desfocado no story) e o Reels é um vídeo vertical gerado da própria arte. A legenda sai sem a formatação do WhatsApp e ganha um rodapé de hashtags. |
 | **Automação do Instagram** | Por conta: cada vaga aprovada entra sozinha na fila, nos formatos escolhidos, respeitando um intervalo mínimo e uma janela de horário. A conta pode receber todas as vagas ou só as que têm certas tags (ex.: a cidade da página). Os envios automáticos aparecem em *Agendamentos*, onde dá para mudar a data ou cancelar. |
+| **Evolução no Instagram** | O *Painel* mostra seguidores, alcance, visualizações e interações de cada conta conectada, por dia, em 7, 30 ou 90 dias, com a variação em relação ao período anterior. Os números vêm da Meta e ficam guardados no sistema, então o histórico continua além dos 90 dias que ela mantém. |
 | **Outros posts** | Biblioteca separada para avisos, dicas e divulgações que não são vagas, com texto e arte por IA (rótulos como *DICA* ou *AVISO*) e o mesmo fluxo de publicação. |
 | **Achadinhos (afiliados)** | Ofertas da Shopee pelo link do produto ou pela busca da API de afiliados (preço, desconto, comissão e vendas), com texto montado por um modelo editável ou pela IA e imagem com a foto do produto ou uma arte com preço. Cada grupo recebe um link com sub IDs próprios, para o relatório da Shopee mostrar qual grupo vendeu. Também aceita cadastro manual, sem a API. |
 | **Posts prontos (Lomadee)** | O painel busca produtos por tema na API de afiliados da Lomadee e deixa posts prontos para os grupos, com foto, descrição curta, preço, desconto e link de afiliado. Há filtros de loja, desconto e preço, e a fila é reposta toda manhã sem repetir produtos. Ao publicar, cada grupo recebe um link com identificador próprio. |
@@ -255,6 +256,8 @@ Os dados (banco SQLite e imagens) ficam no volume `./data`.
 
 A leitura usa a API oficial da Meta (Business Discovery) através de uma conta comercial do Instagram ligada a uma Página do Facebook. O token precisa das permissões `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` e `business_management`. O passo a passo está na própria tela **Instagram** do painel.
 
+A mesma permissão `instagram_manage_insights` alimenta a **Evolução no Instagram** do Painel. A primeira busca traz até 88 dias, aos poucos (até 30 consultas a cada meia hora, somando as contas), para não gastar o limite de chamadas da Meta. Os números de um dia podem mudar por até 48 horas, e a Meta só informa o histórico de seguidores a partir de 07/07/2026 e para contas com 100 seguidores ou mais.
+
 Para **publicar** no Instagram, o mesmo token precisa também de `instagram_content_publish`, e as contas precisam ser Comerciais ou de Criador, ligadas a uma Página. Como a Meta baixa as imagens e vídeos do próprio sistema, ele precisa estar num endereço público com HTTPS (detectado automaticamente ou definido em `PUBLIC_URL`). A Meta limita cada conta a 100 publicações a cada 24 horas.
 
 ### Achadinhos da Shopee (opcional)
@@ -289,6 +292,7 @@ src/
   auth.js                sessões, senhas e proteção das rotas
   scheduler.js           agendador de publicações (alvos por destino, retomada)
   automation.js          fila automática do Instagram (tags, intervalo e janela por conta)
+  metrics.js             evolução das contas do Instagram: coleta diária e resumo do Painel
   watchdog.js            vigia do WhatsApp: avisa quando o número é pareado de novo
   offers.js              achadinhos: modelo de texto, imagem, links rastreados por grupo
   importer.js            importação do Instagram e detecção de duplicatas

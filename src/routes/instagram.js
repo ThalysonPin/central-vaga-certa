@@ -5,6 +5,7 @@ import { detectBusinessAccounts, fetchProfileMedia } from "../services/instagram
 import { syncAll, syncSource, importerStatus } from "../importer.js";
 import { syncAccounts, listAccounts, publishingQuota, publicBaseUrl, previewMedia } from "../services/igpublish.js";
 import { parseFormats, validTime, nextSlot } from "../automation.js";
+import { metricsReport } from "../metrics.js";
 import { listTags, parseTagNames, tagsBySource, setSourceTags, bulkSourceTags, removeUnusedTags } from "../tags.js";
 
 const router = Router();
@@ -87,6 +88,12 @@ router.get("/instagram/accounts/:id/quota", async (req, res) => {
   const account = db.prepare("SELECT id FROM ig_accounts WHERE id = ?").get(req.params.id);
   if (!account) return res.status(404).json({ error: "Conta não encontrada." });
   res.json(await publishingQuota(account.id));
+});
+
+// Evolução das contas (Painel)
+router.get("/instagram/metrics", (req, res) => {
+  const days = Number(req.query.days);
+  res.json(metricsReport([7, 30, 90].includes(days) ? days : 30));
 });
 
 // Gera a mídia de um formato para conferir antes de publicar (story/reels são montados a partir da imagem).

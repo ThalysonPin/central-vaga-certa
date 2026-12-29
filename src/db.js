@@ -300,6 +300,25 @@ CREATE TABLE IF NOT EXISTS job_tags (
 );
 CREATE INDEX IF NOT EXISTS idx_job_tags_tag ON job_tags(tag_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_source ON jobs(source, status);
+
+-- Evolução das contas do Instagram: uma linha por conta e dia (dia da Meta, no horário do Pacífico).
+-- Sem chave estrangeira: se a conta sair e voltar a ser conectada, o histórico continua.
+CREATE TABLE IF NOT EXISTS ig_metrics (
+  account_id TEXT NOT NULL,
+  day TEXT NOT NULL,                              -- AAAA-MM-DD
+  followers INTEGER,                              -- total de seguidores no dia
+  reach INTEGER,
+  views INTEGER,
+  interactions INTEGER,
+  fetched_at TEXT,                                -- quando as métricas do dia foram buscadas
+  PRIMARY KEY (account_id, day)
+);
+CREATE TABLE IF NOT EXISTS ig_metrics_state (
+  account_id TEXT PRIMARY KEY,
+  followers INTEGER,
+  checked_at TEXT,
+  error TEXT
+);
 `);
 
 export const nowIso = () => new Date().toISOString();
