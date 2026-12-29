@@ -1729,23 +1729,24 @@ async function renderMatch(view) {
   await reload();
 }
 
-/** Horários rápidos do Match. date: null = agora. */
+/** Horários rápidos do Match: agora, em 1 hora e os quatro próximos horários fixos. date: null = agora. */
 function whenPresets() {
-  const at = (days, hour) => {
+  const slot = (days, hour) => {
     const d = new Date();
     d.setDate(d.getDate() + days);
     d.setHours(hour, 0, 0, 0);
     return d;
   };
   const time = (d) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const day = (d) => d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
   const inOneHour = new Date(Date.now() + 3600_000);
-  const today = [12, 18, 20].map((h) => at(0, h)).find((d) => d - Date.now() > 90 * 60_000);
+  const today = [12, 18, 20].map((h) => slot(0, h)).filter((d) => d - Date.now() > 90 * 60_000);
+  const tomorrow = [8, 12, 18, 20].map((h) => slot(1, h));
+  const option = (name) => (d) => ({ id: `${name}-${d.getHours()}`, label: `${name === "today" ? "Hoje" : "Amanhã"}, ${time(d)}`, sub: day(d), date: d });
   return [
     { id: "now", label: "Agora", sub: "Envia em seguida", date: null },
     { id: "hour", label: "Em 1 hora", sub: `às ${time(inOneHour)}`, date: inOneHour },
-    ...(today ? [{ id: "today", label: "Hoje", sub: `às ${time(today)}`, date: today }] : []),
-    { id: "tomorrow", label: "Amanhã", sub: `às ${time(at(1, 8))}`, date: at(1, 8) },
-    ...(today ? [] : [{ id: "noon", label: "Amanhã", sub: `às ${time(at(1, 12))}`, date: at(1, 12) }]),
+    ...[...today.map(option("today")), ...tomorrow.map(option("tomorrow"))].slice(0, 4),
   ];
 }
 
