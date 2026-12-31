@@ -1,6 +1,6 @@
 <div align="center">
 
-# ✅ Central Vaga Certa
+# ✅ Central TEDSP
 
 **Biblioteca de vagas com IA, achadinhos de afiliados e publicação automática no WhatsApp e no Instagram**
 
@@ -15,11 +15,11 @@ Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e p
 ![Instagram](https://img.shields.io/badge/Instagram-Graph%20API-E4405F?logo=instagram&logoColor=white)
 ![Shopee](https://img.shields.io/badge/Shopee-Affiliate%20API-EE4D2D?logo=shopee&logoColor=white)
 
-<img src="docs/screenshots/painel.jpg" alt="Painel da Central Vaga Certa" width="900">
+<img src="docs/screenshots/painel.jpg" alt="Painel da Central TEDSP" width="900">
 
 </div>
 
-> **English summary.** Central Vaga Certa is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let an AI model (through OpenRouter) write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API and to the feed, stories and reels of connected Instagram accounts (Content Publishing API, with reels rendered from the poster by ffmpeg). Approved jobs can be queued to Instagram automatically, non-job posts (tips, announcements) have their own library, affiliate deals from the Shopee Affiliate Open API (search, price and commission data, one tracked short link per group) can be posted to deal groups, and every AI call is metered with tokens and estimated cost. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
+> **English summary.** Central TEDSP is an admin panel for a job-posting WhatsApp community. Admins keep a library of job openings, import new posts from Instagram business profiles (Meta Graph API), let an AI model (through OpenRouter) write the WhatsApp-formatted text from an image or render a branded poster from the text, review everything, and publish immediately or on a schedule to many WhatsApp groups through the Evolution API and to the feed, stories and reels of connected Instagram accounts (Content Publishing API, with reels rendered from the poster by ffmpeg). Approved jobs can be queued to Instagram automatically, non-job posts (tips, announcements) have their own library, affiliate deals from the Shopee Affiliate Open API (search, price and commission data, one tracked short link per group) can be posted to deal groups, and every AI call is metered with tokens and estimated cost. Built with Node.js, Express, SQLite and a no-build vanilla JS front end, deployed with Docker on Coolify behind a Traefik (Swarm) gateway.
 
 ---
 
@@ -40,7 +40,7 @@ Cadastre ou importe vagas do Instagram, complete texto e arte com IA, revise e p
 
 Grupos de WhatsApp de vagas de emprego são mantidos por poucas pessoas, que passam o dia copiando divulgações de outras páginas, reescrevendo texto, ajustando imagem e colando a mesma mensagem em vários grupos, um por um. Isso gera vagas repetidas, textos mal formatados, imagens borradas e horário de envio irregular.
 
-A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (cadastradas ou importadas), a IA completa o que falta, um administrador revisa e o sistema publica em todos os grupos, na hora certa.
+A **Central TEDSP** centraliza esse trabalho num painel: as vagas chegam (cadastradas ou importadas), a IA completa o que falta, um administrador revisa e o sistema publica em todos os grupos, na hora certa.
 
 ## O que o sistema faz
 
@@ -61,13 +61,15 @@ A **Central Vaga Certa** centraliza esse trabalho num painel: as vagas chegam (c
 | **Posts prontos (Lomadee)** | O painel busca produtos por tema na API de afiliados da Lomadee e deixa posts prontos para os grupos, com foto, descrição curta, preço, desconto e link de afiliado. Há filtros de loja, desconto e preço, e a fila é reposta toda manhã sem repetir produtos. Ao publicar, cada grupo recebe um link com identificador próprio. |
 | **Modelos de IA** | Prompts salvos para gerar as artes no seu padrão visual, com o gerador escolhido por modelo: desenho em SVG (a IA de texto desenha a arte em vetor, com os textos sempre corretos) ou gerador de imagem (Gemini, Seedream, FLUX, GPT Image…), com campos como `{titulo}` e `{destaques}` preenchidos a partir do texto e arte de referência opcional, e modelos de descrição com estrutura e tom fixos para o texto gerado pela IA. Cada tipo pode ter um modelo padrão para vagas e outro para posts. |
 | **Vagas do Mascote** | Um workflow do n8n entrega vagas captadas em outras fontes (Facebook, sites…) por `POST /api/inbound/mascote`, com token. Elas entram para revisão com fonte, origem, data da publicação, link e o payload completo, e ganham a tag da cidade. A imagem é baixada do link recebido ou do post original, quando está aberta ao público (posts de grupos fechados entram sem imagem). Cada vaga já chega com o texto escrito pela IA no modelo padrão (o original fica guardado e pode ser restaurado). |
-| **Match** | Revisão das Vagas do Mascote em cartões, feita para o celular: arraste para a esquerda para arquivar ou para a direita para aprovar e publicar. Ao aprovar, editar texto e dados é opcional; quando e onde publicar são obrigatórios, com os destinos que combinam com as tags da vaga já marcados. Dá para pular, desfazer e filtrar por tag, com o dedo, o mouse ou o teclado. |
+| **Match** | Revisão das Vagas do Mascote em cartões, feita para o celular: arraste para a esquerda para arquivar ou para a direita para aprovar e publicar. Ao aprovar, editar texto e dados é opcional; quando e onde publicar são obrigatórios, com os destinos que combinam com as tags da vaga já marcados. Dá para pular, desfazer e filtrar por tag, com o dedo, o mouse ou o teclado. É a página inicial de quem tem acesso a ele, com meta diária, sequência de dias, níveis, confete e sons (com botão de silenciar). Publicar e arquivar contam igual, para o jogo não empurrar ninguém a aprovar vaga ruim. |
+| **Notificações** | Avisos no iPhone, no Android e no computador, mesmo com o painel fechado: vagas novas no Match (agrupadas quando chegam juntas, com o total no ícone) e, toda segunda às 8h de MS, o ganho de seguidores da semana por conta. Cada pessoa ativa em cada aparelho e escolhe quais receber. |
 | **Tags por perfil** | Perfis do Instagram acompanhados recebem tags (ex.: cidade), uma a uma ou em lote, e a biblioteca de vagas filtra pela tag do perfil de origem. |
 | **Grupos por finalidade** | Cada grupo do WhatsApp recebe vagas e posts, achadinhos ou os dois. Com tags (ex.: cidade), o grupo só vem marcado nas vagas que têm uma delas; sem tags, vem sempre desmarcado. Grupos novos do número entram na lista sozinhos. |
 | **Agendamentos** | Alterar a data, editar, enviar agora ou cancelar, a partir da biblioteca, do editor da vaga ou da agenda. |
 | **Histórico** | Resultado por destino (grupo ou conta e formato do Instagram, com link do post), erros detalhados e reenvio apenas das falhas. |
-| **Custos de IA** | Tokens e custo de cada chamada à IA (na OpenRouter, o valor que ela informa; nas chamadas diretas, estimado), por dia, tipo de uso, modelo e administrador, com projeção para 30 dias e conversão para reais. |
-| **Administração** | Vários administradores, sessões seguras, configurações pelo painel ou por variáveis de ambiente. |
+| **Custos de IA** | Tokens e custo de cada chamada à IA (na OpenRouter, o valor que ela informa; nas chamadas diretas, estimado), por dia, tipo de uso, modelo e usuário, com projeção para 30 dias e conversão para reais. |
+| **Usuários e cargos** | Cada cargo define o acesso a cada seção (sem acesso, ver ou editar) e a três recursos: aprovar e publicar, usar a IA e excluir. Um usuário pode ter um acesso próprio, diferente do cargo. Só o Administrador gerencia acessos. |
+| **Administração** | Sessões seguras, configurações pelo painel ou por variáveis de ambiente. |
 
 ## Telas
 
@@ -113,7 +115,7 @@ flowchart LR
   subgraph host["Servidor (Docker / Coolify)"]
     traefik["Traefik<br/>HTTPS + Let's Encrypt"]
     gw["Gateway nginx"]
-    subgraph app["Central Vaga Certa · Node.js + Express"]
+    subgraph app["Central TEDSP · Node.js + Express"]
       api["API REST + painel SPA"]
       sched[["Agendador<br/>de publicações"]]
       imp[["Importador<br/>do Instagram"]]
@@ -189,13 +191,17 @@ flowchart TD
 
 **Instagram sem armazenamento externo.** A API de publicação da Meta não recebe upload: ela baixa a mídia de uma URL pública. O servidor gera o arquivo no formato certo (JPEG entre 4:5 e 1.91:1 no feed, 1080×1920 com fundo desfocado no story e um MP4 H.264 com zoom suave, gerado pelo ffmpeg a partir da arte, no Reels) e o serve numa rota pública com nome aleatório de 128 bits, apagado depois de 3 dias. O endereço público é detectado no primeiro acesso autenticado pelo domínio, e o painel tem um botão para testar se ele está acessível.
 
-**Custo de IA medido em cada chamada.** Toda resposta das APIs traz o uso de tokens; o sistema grava operação, modelo, tokens e custo pela tabela de preços. Com o *fallback* do lado do servidor, uma chamada pode ter duas tentativas cobradas (`usage.iterations`), e cada uma é registrada com o modelo que realmente respondeu. A tela de custos mostra o gasto por dia, tipo de uso, modelo e administrador.
+**Custo de IA medido em cada chamada.** Toda resposta das APIs traz o uso de tokens; o sistema grava operação, modelo, tokens e custo pela tabela de preços. Com o *fallback* do lado do servidor, uma chamada pode ter duas tentativas cobradas (`usage.iterations`), e cada uma é registrada com o modelo que realmente respondeu. A tela de custos mostra o gasto por dia, tipo de uso, modelo e usuário.
 
 **Achadinhos com link rastreado por grupo.** A API de afiliados da Shopee é GraphQL com assinatura SHA-256 (App ID + timestamp + corpo + senha). O texto da biblioteca guarda um link de afiliado padrão; na hora do envio, o agendador troca esse link por um gerado com sub IDs do destino (sub ID do painel, canal, nome do grupo e número da oferta) e guarda o resultado, então reenvios usam o mesmo link. Se a Shopee falhar nesse momento, a mensagem sai com o link padrão: o rastreio nunca impede o envio. A IA pode reescrever a divulgação, mas o servidor confere se o link de afiliado continua intacto e o recoloca se ele sumir.
 
 **Posts prontos da Lomadee.** A API REST usa a chave `x-api-key` com os escopos `products:read`, `brands:read`, `channels:read` e `shortener:write`. O servidor alterna entre os temas, usa a variação disponível mais barata, confere preço e estoque na página da loja (o preço da API costuma estar desatualizado; produtos fora do ar ou esgotados são descartados), extrai as primeiras frases úteis da descrição da loja (sem preços, frete ou links, que mudam) e cria o link curto pelo encurtador, no canal escolhido. Lojas que ainda não aprovaram o canal são puladas. Os posts ficam como ofertas em espera e viram ofertas ativas ao publicar; os que ninguém editou saem da fila em 3 dias, porque o preço envelhece.
 
 **Regras de negócio no servidor.** Só vagas *Aprovadas* podem ser publicadas. Tirar uma vaga de *Aprovada* exige cancelar os agendamentos dela: a API devolve `409` com `needs_confirm` e o painel pede confirmação antes de repetir a ação.
+
+**Acesso negado por padrão.** Cada rota da API tem uma regra em `src/access.js`; uma rota sem regra só responde ao Administrador, então esquecer uma regra nunca libera acesso a mais. A tela esconde o que a pessoa não pode usar, mas quem barra é o servidor. Aprovar uma vaga exige a permissão de publicar, porque a aprovação pode colocá-la na fila automática do Instagram. Se duas pessoas abrem a mesma vaga no Match, só a primeira decisão vale.
+
+**Notificações sem intermediário.** O envio usa o padrão Web Push com o `crypto` do Node: conteúdo criptografado para o aparelho (RFC 8291) e assinatura VAPID, com chaves geradas no primeiro uso e guardadas no banco. O servidor só envia para os serviços de push conhecidos (Apple, Google, Mozilla e Microsoft) e apaga as inscrições que eles informam como encerradas.
 
 **Segurança.** Senhas com bcrypt, sessão em cookie `httpOnly` com expiração, limite de tentativas de login, segredos mascarados na interface (e bloqueados quando vêm de variáveis de ambiente), uploads validados e normalizados para JPEG com nome aleatório, e imagens servidas apenas para usuários autenticados.
 
@@ -242,7 +248,7 @@ npm run demo
 DATA_DIR=./demo-data npm start
 ```
 
-Login da demo: `demo@centralvagacerta.local` / `demo12345`.
+Login da demo: `demo@centraltedsp.local` / `demo12345`. Com a mesma senha, `conteudo@centraltedsp.local` entra como Editor e `match@centraltedsp.local` como Revisor do Match.
 
 ### Com Docker
 
@@ -251,6 +257,14 @@ docker compose up -d --build
 ```
 
 Os dados (banco SQLite e imagens) ficam no volume `./data`.
+
+### Notificações no iPhone
+
+Precisa do iOS 16.4 ou mais novo e do sistema em um endereço com HTTPS.
+
+1. No Safari, abra o endereço do sistema e toque em **Compartilhar → Adicionar à Tela de Início**. Se o ícone já existia antes deste recurso, apague e adicione de novo.
+2. Abra pelo ícone, entre e vá em **Notificações e conta → Ativar notificações**.
+3. Use **Enviar teste** para conferir.
 
 ### Instagram (opcional)
 
@@ -290,13 +304,17 @@ src/
   db.js                  esquema SQLite e migrações de colunas
   settings.js            configurações (painel + variáveis de ambiente)
   auth.js                sessões, senhas e proteção das rotas
+  permissions.js         catálogo de permissões e cargos iniciais
+  access.js              regra de acesso de cada rota (sem regra = só Administrador)
+  notifications.js       avisos de vagas novas e resumo semanal de seguidores
+  match.js               progresso no Match: meta, sequência e níveis
   scheduler.js           agendador de publicações (alvos por destino, retomada)
   automation.js          fila automática do Instagram (tags, intervalo e janela por conta)
   metrics.js             evolução das contas do Instagram: coleta diária e resumo do Painel
   watchdog.js            vigia do WhatsApp: avisa quando o número é pareado de novo
   offers.js              achadinhos: modelo de texto, imagem, links rastreados por grupo
   importer.js            importação do Instagram e detecção de duplicatas
-  routes/                auth · vagas, posts e IA · publicações · Instagram · achadinhos · custos · sistema
+  routes/                auth · vagas, posts e IA · publicações · Instagram · achadinhos · custos · usuários e cargos · notificações · sistema
   services/
     ai.js                Textos, artes e imagens com IA, no provedor escolhido
     openrouter.js        Cliente da OpenRouter (modelos, textos em JSON e imagens)
@@ -305,9 +323,10 @@ src/
     evolution.js         cliente da Evolution API (v1 e v2)
     instagram.js         cliente da Graph API (Business Discovery e erros)
     igpublish.js         publicação no Instagram: formatos, Reels com ffmpeg, containers
+    webpush.js           envio de notificações (Web Push: criptografia e VAPID)
     usage.js             tokens e custo estimado de cada chamada de IA
     images.js            normalização, melhoria, hash perceptual
-public/                  painel SPA (HTML, CSS e JS sem build)
+public/                  painel SPA (HTML, CSS e JS sem build), manifesto e service worker das notificações
 scripts/demo-seed.js     dados fictícios para demonstração
 deploy/nginx.conf        gateway para o Traefik em Swarm
 docs/screenshots/        imagens deste README

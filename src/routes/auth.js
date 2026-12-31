@@ -8,6 +8,7 @@ import {
   hashPassword,
   verifyPassword,
 } from "../auth.js";
+import { ALL_PERMISSIONS } from "../permissions.js";
 
 const router = Router();
 
@@ -33,7 +34,12 @@ function validateAdmin({ name, email, password }) {
 }
 
 router.get("/state", (req, res) => {
-  res.json({ needsSetup: adminCount() === 0, admin: currentAdmin(req) });
+  const admin = currentAdmin(req);
+  // denied: o que a tela esconde para esta pessoa (quem barra de verdade é o servidor, em access.js)
+  res.json({
+    needsSetup: adminCount() === 0,
+    admin: admin && { ...admin, denied: ALL_PERMISSIONS.filter((key) => !admin.permissions.includes(key)) },
+  });
 });
 
 router.post("/setup", (req, res) => {
@@ -42,7 +48,7 @@ router.post("/setup", (req, res) => {
   if (error) return res.status(400).json({ error });
   const { name, email, password } = req.body;
   const info = db
-    .prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)")
+    .prepare("INSERT INTO admins (name, email, password_hash, role_id) VALUES (?, ?, ?, (SELECT id FROM roles WHERE system = 1))")
     .run(name.trim(), email.trim(), hashPassword(password));
   createSession(res, info.lastInsertRowid);
   res.json({ ok: true });
@@ -57,6 +63,7 @@ router.post("/login", (req, res) => {
   if (!admin || !verifyPassword(String(password || ""), admin.password_hash)) {
     return res.status(401).json({ error: "E-mail ou senha incorretos." });
   }
+  if (!admin.active) return res.status(403).json({ error: "Este acesso está desativado. Fale com um administrador." });
   attempts.delete(req.ip);
   createSession(res, admin.id);
   res.json({ ok: true });

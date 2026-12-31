@@ -16,7 +16,7 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
 export const PORT = Number(process.env.PORT || 3000);
-export const APP_NAME = "Central Vaga Certa";
+export const APP_NAME = "Central TEDSP";
 
 // Sessão de login dos administradores
 export const SESSION_DAYS = Number(process.env.SESSION_DAYS || 7);

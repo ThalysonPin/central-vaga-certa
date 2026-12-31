@@ -19,6 +19,8 @@ import { queueAutoPosts } from "../automation.js";
 import { attachOffers } from "../offers.js";
 import { jobTagFilter, attachTags, tagCounts, setJobTags } from "../tags.js";
 import { mascotePayload } from "../mascote.js";
+import { can } from "../permissions.js";
+import { forgetReview, recordReview } from "../match.js";
 
 const router = Router();
 const upload = multer({
@@ -257,12 +259,14 @@ router.post("/jobs", async (req, res) => {
   const { buffer, ...hashes } = await jobHashes(data.image, data.text);
   // Duplicatas só fazem sentido entre vagas (posts podem se repetir de propósito).
   const duplicate = kind === "job" ? await findDuplicate({ ...hashes, buffer }) : null;
+  // Vaga criada por quem não pode aprovar espera a revisão de outra pessoa
+  const status = kind === "job" && !can(req.admin, "publicar") ? "review" : "active";
   const info = db
     .prepare(
-      `INSERT INTO jobs (title, company, location, text, image, created_by, image_hash, text_hash, kind)
-       VALUES (@title, @company, @location, @text, @image, @created_by, @image_hash, @text_hash, @kind)`
+      `INSERT INTO jobs (title, company, location, text, image, status, created_by, image_hash, text_hash, kind)
+       VALUES (@title, @company, @location, @text, @image, @status, @created_by, @image_hash, @text_hash, @kind)`
     )
-    .run({ ...data, ...hashes, created_by: req.admin.id, kind });
+    .run({ ...data, ...hashes, status, created_by: req.admin.id, kind });
   if (kind === "job" && req.body?.tags != null) setJobTags(info.lastInsertRowid, req.body.tags);
   const auto = queueAutoPosts(info.lastInsertRowid);
   res.status(201).json({ ...db.prepare("SELECT * FROM jobs WHERE id = ?").get(info.lastInsertRowid), duplicate, auto });
@@ -277,6 +281,10 @@ router.put("/jobs/:id", async (req, res) => {
     current.image === data.image && current.text === data.text
       ? { image_hash: current.image_hash, text_hash: current.text_hash }
       : await jobHashes(data.image, data.text).then(({ buffer, ...h }) => h);
+  // No Match, a vaga pode ter sido decidida por outra pessoa enquanto era editada: salvar não a devolve para a revisão
+  if (req.body?.via === "match" && db.prepare("SELECT status FROM jobs WHERE id = ?").get(current.id)?.status !== "review") {
+    return res.status(409).json({ error: "Outra pessoa já revisou esta vaga.", reviewed: true });
+  }
   // "status" muda o status junto com o salvamento; "approve: true" é o atalho de aprovar.
   const wanted = req.body?.approve ? "active" : req.body?.status || current.status;
   const failure = changeStatus(current, wanted, req.body?.cancel_schedules, { queue: false });
@@ -303,9 +311,15 @@ router.post("/jobs/:id/approve", (req, res) => {
 router.post("/jobs/:id/status", (req, res) => {
   const job = db.prepare("SELECT * FROM jobs WHERE id = ?").get(req.params.id);
   if (!job) return res.status(404).json({ error: "Vaga não encontrada." });
+  if (req.body?.via === "match" && req.body.status === "archived" && job.status !== "review") {
+    return res.status(409).json({ error: "Outra pessoa já revisou esta vaga.", reviewed: true });
+  }
   const failure = changeStatus(job, req.body?.status, req.body?.cancel_schedules, { queue: false });
   if (failure) return res.status(failure.status).json(failure.body);
   const auto = req.body.status === "active" && job.status !== "active" ? queueAutoPosts(job.id) : [];
+  // Decisões do Match contam para a meta e a sequência; desfazer tira da conta
+  if (req.body.via === "match" && req.body.status === "archived") recordReview(job, req.admin.id, "archived");
+  if (req.body.status === "review") forgetReview(job.id);
   res.json({ ok: true, status: req.body.status, auto });
 });
 

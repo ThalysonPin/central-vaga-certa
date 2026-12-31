@@ -28,7 +28,7 @@ function client() {
   return apiKey ? new Anthropic({ apiKey }) : new Anthropic();
 }
 
-const POST_SYSTEM = `Você é o redator da "Central Vaga Certa", um grupo de WhatsApp que divulga vagas de emprego no Brasil.
+const POST_SYSTEM = `Você é o redator da "Central TEDSP", um grupo de WhatsApp que divulga vagas de emprego no Brasil.
 Sua tarefa é transformar as informações de uma vaga (imagem e/ou texto) em uma publicação clara, atraente e fácil de ler no WhatsApp.
 
 Regras obrigatórias:
@@ -69,7 +69,7 @@ const POST_SCHEMA = {
   additionalProperties: false,
 };
 
-const GENERIC_SYSTEM = `Você é o redator da "Central Vaga Certa", um grupo de WhatsApp que divulga vagas de emprego no Brasil.
+const GENERIC_SYSTEM = `Você é o redator da "Central TEDSP", um grupo de WhatsApp que divulga vagas de emprego no Brasil.
 Agora você vai escrever um post que NÃO é uma vaga: avisos para os membros, dicas de carreira e currículo,
 divulgação de cursos, eventos, parceiros ou do próprio grupo/site.
 
@@ -102,7 +102,7 @@ const GENERIC_SCHEMA = {
   additionalProperties: false,
 };
 
-const CARD_SYSTEM = `Você cria o conteúdo de uma arte de divulgação de vaga de emprego para a "Central Vaga Certa".
+const CARD_SYSTEM = `Você cria o conteúdo de uma arte de divulgação de vaga de emprego para a "Central TEDSP".
 A arte é um card vertical com pouco texto. Extraia do material SOMENTE informações presentes, sem inventar nada.
 - headline: nome do cargo, no máximo 40 caracteres.
 - company: empresa (ou vazio se não informado).
@@ -112,7 +112,7 @@ A arte é um card vertical com pouco texto. Extraia do material SOMENTE informa�
 - cta: chamada curta para ação, máx. 40 caracteres (ex.: "Envie seu currículo!").
 - illustration_prompt: descrição em inglês de uma ilustração/cena profissional relacionada à área da vaga, sem texto escrito (usada apenas por geradores de imagem).`;
 
-const CARD_POST_SYSTEM = `Você cria o conteúdo de uma arte de divulgação para a "Central Vaga Certa" (grupo de vagas de emprego).
+const CARD_POST_SYSTEM = `Você cria o conteúdo de uma arte de divulgação para a "Central TEDSP" (grupo de vagas de emprego).
 Esta arte NÃO é uma vaga: é um aviso, dica, divulgação de curso/evento/parceiro ou do próprio grupo.
 A arte é um card vertical com pouco texto. Use SOMENTE informações presentes no material, sem inventar nada.
 - label: etiqueta curta em maiúsculas, máx. 18 caracteres (ex.: "AVISO", "DICA DE CARREIRA", "NOVIDADE", "CURSO GRÁTIS").

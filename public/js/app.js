@@ -1,4 +1,6 @@
-// Central Vaga Certa — painel administrativo (SPA sem build)
+// Central TEDSP — painel administrativo (SPA sem build)
+import { disablePush, enablePush, isStandalone, pushState, syncPush } from "./push.js";
+import { burst, buzz, celebrate, isMuted, play, reducedMotion, setMuted, unlockSound } from "./effects.js";
 
 // ------------------------------------------------------------------ utilidades
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -43,16 +45,23 @@ const ICONS = {
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13v1M15 13v1M9.5 17h5M2 13v2M22 13v2"/><circle cx="12" cy="3.5" r="1"/>',
   logout: '<path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/><path d="M16 17l5-5-5-5M21 12H9"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>',
-  back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
   skip: '<path d="M4 17v-4a5 5 0 0 1 5-5h11"/><path d="M16 4l4 4-4 4"/>',
   cards: '<rect x="8" y="3" width="12" height="16" rx="2.5"/><path d="M8 6.5L5.4 7.2a2 2 0 0 0-1.4 2.4l2.6 9.6a2 2 0 0 0 2.4 1.4L12 19.8"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>',
+  flame: '<path d="M12 3c.5 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2 .8-3.3 2-4.5.2 1.6 1 2.5 2 2.8C10 9 10.5 5.5 12 3z"/>',
+  sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  shield: '<path d="M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+  share: '<path d="M12 15V3M8 6.5L12 3l4 3.5"/><path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H17"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   link: '<path d="M10 14a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/>',
 };
 const icon = (name) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 
 // V de vaga que também é o check de certa; o ponto forma uma pessoa. O mesmo desenho está em public/logo.svg
-const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="17" fill="#ea580c"/><path d="M16 30l12.5 17L49 21" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="29" cy="20.5" r="5.5" fill="#fff"/></svg><span><span class="logo-pre">Central</span> <strong>Vaga Certa</strong></span>`;
+const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="17" fill="#ea580c"/><path d="M16 30l12.5 17L49 21" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="29" cy="20.5" r="5.5" fill="#fff"/></svg><span><span class="logo-pre">Central</span> <strong>TEDSP</strong></span>`;
 
 const fmtDate = (iso) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -243,9 +252,9 @@ async function withScheduleConfirm(run) {
 const JOB_STATUS = { review: "Para revisar", active: "Aprovada", archived: "Arquivada" };
 const POST_STATUS = { active: "Ativo", archived: "Arquivado" };
 const OFFER_STATUS = { active: "Ativa", archived: "Arquivada" };
-const statusOptions = (kind, current) =>
+const statusOptions = (kind, current, approve = true) =>
   Object.entries(kind === "post" ? POST_STATUS : kind === "offer" ? (current === "review" ? { review: "Pronta para publicar", ...OFFER_STATUS } : OFFER_STATUS) : JOB_STATUS)
-    .map(([k, l]) => `<option value="${k}" ${current === k ? "selected" : ""}>${l}</option>`)
+    .map(([k, l]) => `<option value="${k}" ${current === k ? "selected" : ""} ${k === "active" && current !== k && !approve ? "disabled" : ""}>${l}</option>`)
     .join("");
 
 async function setJobStatus(id, status) {
@@ -299,10 +308,10 @@ async function renderJobSchedules(box, jobId, { onChange } = {}) {
             <div class="small muted">${p.targets.map((t) => esc(t.group_name)).join(", ")}</div>
           </div>
           ${p.status === "scheduled" ? `
-            <button class="btn secondary sm" data-sact="date" data-id="${p.id}">${icon("calendar")}Alterar data</button>
-            <button class="btn ghost sm" data-sact="edit" data-id="${p.id}" title="Editar texto, grupos e data">${icon("edit")}</button>
-            <button class="btn ghost sm" data-sact="now" data-id="${p.id}" title="Enviar agora">${icon("zap")}</button>
-            <button class="btn ghost sm" data-sact="cancel" data-id="${p.id}" title="Cancelar agendamento">${icon("x")}</button>` : ""}
+            <button class="btn secondary sm" ${need("envios.editar", "publicar")} data-sact="date" data-id="${p.id}">${icon("calendar")}Alterar data</button>
+            <button class="btn ghost sm" ${need("envios.editar", "publicar")} data-sact="edit" data-id="${p.id}" title="Editar texto, grupos e data">${icon("edit")}</button>
+            <button class="btn ghost sm" ${need("envios.editar", "publicar")} data-sact="now" data-id="${p.id}" title="Enviar agora">${icon("zap")}</button>
+            <button class="btn ghost sm" ${need("envios.editar")} data-sact="cancel" data-id="${p.id}" title="Cancelar agendamento">${icon("x")}</button>` : ""}
         </div>`).join("")
     : `<div class="small muted" style="padding:6px 0">Nenhum agendamento para esta vaga.</div>`;
   const refresh = () => {
@@ -330,7 +339,7 @@ function openJobSchedules(jobId, title) {
      <div class="modal-body"><div id="js-list"><div class="muted small">Carregando…</div></div></div>
      <div class="modal-foot">
        <button class="btn secondary" data-close>Fechar</button>
-       <button class="btn" id="js-new">${icon("plus")}Novo agendamento</button>
+       <button class="btn" id="js-new" ${need("publicar")}>${icon("plus")}Novo agendamento</button>
      </div>`,
     { narrow: true, onClose: () => reloadView() }
   );
@@ -383,35 +392,59 @@ function openModal(html, { narrow = false, className = narrow ? "sheet" : "", on
 // ------------------------------------------------------------------ estado / rotas
 const state = { admin: null, settings: null };
 
+/** O usuário tem pelo menos uma destas permissões? Só organiza a tela: quem barra é o servidor. */
+const can = (...keys) => Boolean(state.admin) && keys.some((key) => state.admin.permissions.includes(key));
+const contentArea = (kind, mascote) => (kind === "post" ? "posts" : kind === "offer" ? "achadinhos" : mascote ? "mascote" : "vagas");
+const areaOf = (job) => contentArea(job.kind, job.source === "mascote");
+const canEdit = (area) => can(`${area}.editar`) || (area === "mascote" && can("match.usar"));
+/** Marca um botão ou bloco que pede permissões: <button ${need("vagas.editar", "publicar")}>. Sem uma delas, some da tela. */
+const need = (...keys) => `data-need="${keys.join(" ")}"`;
+const needEdit = (area) => need(area === "mascote" && can("match.usar") ? "match.usar" : `${area}.editar`);
+function applyAccess() {
+  const style = $("#access-css") || document.head.appendChild(Object.assign(document.createElement("style"), { id: "access-css" }));
+  style.textContent = (state.admin?.denied || []).map((key) => `[data-need~="${key}"]`).join(",") + "{display:none!important}";
+}
+
+// need: permissões que abrem a tela (basta uma)
 const ROUTES = {
-  painel: { title: "Painel", icon: "home", add: "Nova vaga", render: renderDashboard },
-  vagas: { title: "Biblioteca de vagas", icon: "library", add: "Nova vaga", render: (view) => renderLibrary(view, "job") },
-  mascote: { title: "Vagas do Mascote", icon: "bot", render: (view) => renderLibrary(view, "job", { origin: "mascote" }) },
-  match: { title: "Match", icon: "cards", parent: "mascote", render: renderMatch }, // aberto a partir de Vagas do Mascote
-  posts: { title: "Outros posts", icon: "megaphone", add: "Novo post", render: (view) => renderLibrary(view, "post") },
-  modelos: { title: "Modelos de IA", icon: "sparkles", render: renderTemplates },
-  achadinhos: { title: "Achadinhos", icon: "bag", add: "Nova oferta", render: renderOffers },
-  instagram: { title: "Instagram", icon: "instagram", render: renderInstagram },
-  agendamentos: { title: "Agendamentos", icon: "clock", add: "Nova vaga", render: renderScheduled },
-  historico: { title: "Histórico de envios", icon: "history", render: renderHistory },
-  grupos: { title: "Grupos do WhatsApp", icon: "groups", render: renderGroups },
-  custos: { title: "Custos de IA", icon: "coins", render: renderCosts },
-  configuracoes: { title: "Configurações", icon: "settings", render: renderSettings },
-  administradores: { title: "Administradores", icon: "users", render: renderAdmins },
+  match: { title: "Match", icon: "cards", need: ["match.usar"], render: renderMatch },
+  painel: { title: "Painel", icon: "home", need: ["painel.ver"], add: "Nova vaga", render: renderDashboard },
+  vagas: { title: "Biblioteca de vagas", icon: "library", need: ["vagas.ver"], add: "Nova vaga", render: (view) => renderLibrary(view, "job") },
+  mascote: { title: "Vagas do Mascote", icon: "bot", need: ["mascote.ver"], render: (view) => renderLibrary(view, "job", { origin: "mascote" }) },
+  posts: { title: "Outros posts", icon: "megaphone", need: ["posts.ver"], add: "Novo post", render: (view) => renderLibrary(view, "post") },
+  modelos: { title: "Modelos de IA", icon: "sparkles", need: ["modelos.ver"], render: renderTemplates },
+  achadinhos: { title: "Achadinhos", icon: "bag", need: ["achadinhos.ver"], add: "Nova oferta", render: renderOffers },
+  instagram: { title: "Instagram", icon: "instagram", need: ["instagram.ver"], render: renderInstagram },
+  agendamentos: { title: "Agendamentos", icon: "clock", need: ["envios.ver"], add: "Nova vaga", render: renderScheduled },
+  historico: { title: "Histórico de envios", icon: "history", need: ["envios.ver"], render: renderHistory },
+  grupos: { title: "Grupos do WhatsApp", icon: "groups", need: ["grupos.ver"], render: renderGroups },
+  custos: { title: "Custos de IA", icon: "coins", need: ["custos.ver"], render: renderCosts },
+  configuracoes: { title: "Configurações", icon: "settings", need: ["configuracoes.editar"], render: renderSettings },
+  usuarios: { title: "Usuários e cargos", icon: "users", admin: true, render: renderUsers },
+  conta: { title: "Notificações e conta", icon: "bell", render: renderAccount },
 };
+const canOpen = (route) => (ROUTES[route].admin ? Boolean(state.admin?.isAdmin) : !ROUTES[route].need || can(...ROUTES[route].need));
+/** href só para telas que a pessoa pode abrir; sem ele, o link vira texto. */
+const to = (route) => (canOpen(route) ? `href="#/${route}"` : "");
 // Menu em grupos, na ordem do trabalho: conteúdo, envio, canais e sistema
 const NAV = [
-  ["", ["painel"]],
+  ["", ["match", "painel"]],
   ["Conteúdo", ["vagas", "mascote", "posts", "achadinhos", "modelos"]],
   ["Envios", ["agendamentos", "historico"]],
   ["Canais", ["grupos", "instagram"]],
-  ["Sistema", ["custos", "configuracoes", "administradores"]],
+  ["Sistema", ["custos", "configuracoes", "usuarios", "conta"]],
 ];
-const NAV_BADGES = { vagas: ["review-badge", "Vagas aguardando revisão"], mascote: ["mascote-badge", "Vagas do Mascote aguardando revisão"] };
+// As vagas do Mascote contam no Match; sem acesso a ele, na lista delas
+const navBadge = (route) =>
+  route === "vagas" ? ["review-badge", "Vagas aguardando revisão"]
+  : route === (can("match.usar") ? "match" : "mascote") ? ["mascote-badge", "Vagas do Mascote aguardando revisão"] : [];
 
+/** Página inicial: o Match ou, para quem não o usa, a primeira tela do menu que a pessoa pode abrir. */
+const homeRoute = () => NAV.flatMap(([, keys]) => keys).find(canOpen);
 function currentRoute() {
   const key = location.hash.replace(/^#\/?/, "").split("?")[0];
-  return ROUTES[key] ? key : "painel";
+  const route = key === "administradores" ? "usuarios" : key; // endereço antigo
+  return Object.hasOwn(ROUTES, route) && canOpen(route) ? route : homeRoute();
 }
 
 window.addEventListener("hashchange", () => {
@@ -427,7 +460,9 @@ async function boot() {
     state.admin = s.admin;
     if (s.needsSetup) return renderAuth(true);
     if (!s.admin) return renderAuth();
+    applyAccess();
     renderShell();
+    syncPush(api).catch(() => {});
   } catch (err) {
     $("#app").innerHTML = `<div class="boot">Não foi possível carregar: ${esc(err.message)}</div>`;
   }
@@ -437,12 +472,12 @@ async function boot() {
 function renderAuth(setup = false) {
   $("#modal-root").innerHTML = "";
   document.body.style.overflow = "";
-  document.title = "Entrar · Central Vaga Certa";
+  document.title = "Entrar · Central TEDSP";
   $("#app").innerHTML = `
     <div class="auth"><div class="card">
       <div class="logo">${LOGO}</div>
       <h2>${setup ? "Bem-vindo! Crie o primeiro administrador" : "Entrar no painel"}</h2>
-      <p>${setup ? "Este será o acesso principal. Depois você poderá cadastrar outros administradores." : "Acesso exclusivo para administradores."}</p>
+      <p>${setup ? "Este será o acesso principal. Depois você poderá cadastrar a equipe, com um cargo para cada pessoa." : "Use o e-mail e a senha do seu acesso."}</p>
       <form id="auth-form">
         ${setup ? `<div class="field"><label for="name">Nome</label><input id="name" name="name" type="text" required autocomplete="name"></div>` : ""}
         <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required autocomplete="username"></div>
@@ -464,24 +499,26 @@ function renderAuth(setup = false) {
 // ------------------------------------------------------------------ casca
 function renderShell() {
   const route = currentRoute();
-  const { title, add } = ROUTES[route];
-  document.title = `${title} · Central Vaga Certa`;
+  const { title } = ROUTES[route];
+  const adds = { posts: "posts", achadinhos: "achadinhos" }[route] || "vagas"; // o que o botão do topo cria
+  const add = canEdit(adds) && ROUTES[route].add;
+  document.title = `${title} · Central TEDSP`;
   $("#app").innerHTML = `
     <div class="shell route-${route}">
       <aside class="sidebar">
-        <a class="logo" href="#/painel">${LOGO}</a>
+        <a class="logo" href="#/${homeRoute()}">${LOGO}</a>
         <nav class="nav">
-          ${NAV.map(([group, keys]) => `${group ? `<div class="nav-group">${group}</div>` : ""}${keys.map((k) => {
-            const active = k === route || k === ROUTES[route].parent;
-            const [badgeId, badgeTitle] = NAV_BADGES[k] || [];
+          ${NAV.map(([group, keys]) => [group, keys.filter(canOpen)]).filter(([, keys]) => keys.length).map(([group, keys]) => `${group ? `<div class="nav-group">${group}</div>` : ""}${keys.map((k) => {
+            const active = k === route;
+            const [badgeId, badgeTitle] = navBadge(k);
             return `<a href="#/${k}" ${active ? 'class="active" aria-current="page"' : ""}>${icon(ROUTES[k].icon)}<span>${esc(ROUTES[k].title)}</span>${badgeId ? `<span class="nav-badge hidden" id="${badgeId}" title="${badgeTitle}"></span>` : ""}</a>`;
           }).join("")}`).join("")}
         </nav>
         <div class="sidebar-foot">
-          <div>
+          <a class="me" href="#/conta" title="Notificações e conta">
             <div class="who">${esc(state.admin.name)}</div>
-            <div class="email" title="${esc(state.admin.email)}">${esc(state.admin.email)}</div>
-          </div>
+            <div class="email">${esc(state.admin.role?.name || "Sem cargo")}${state.admin.custom ? " · acesso próprio" : ""}</div>
+          </a>
           <button class="icon-btn" id="logout" title="Sair" aria-label="Sair">${icon("logout")}</button>
         </div>
       </aside>
@@ -493,7 +530,7 @@ function renderShell() {
             <h1>${esc(title)}</h1>
           </div>
           <div class="row">
-            <a class="status-pill" id="wa-status" href="#/configuracoes"><span class="dot"></span><span class="pill-text">WhatsApp…</span></a>
+            <a class="status-pill" id="wa-status" ${to("configuracoes")}><span class="dot"></span><span class="pill-text">WhatsApp…</span></a>
             ${add ? `<button class="btn" id="new-job" aria-label="${add}">${icon("plus")}<span>${add}</span></button>` : ""}
           </div>
         </header>
@@ -501,6 +538,7 @@ function renderShell() {
       </main>
     </div>`;
   $("#logout").onclick = async () => {
+    await disablePush(api).catch(() => {}); // sem login, este aparelho não deve continuar mostrando as vagas
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     state.admin = null;
     renderAuth();
@@ -513,7 +551,7 @@ function renderShell() {
   $("#menu-btn").onclick = () => setNav(!$(".shell").classList.contains("nav-open"));
   $("#nav-scrim").onclick = () => setNav(false);
   $(".sidebar").addEventListener("click", (e) => e.target.closest("a") && setNav(false));
-  if (add) $("#new-job").onclick = () => (route === "achadinhos" ? openOfferAdd() : openJobEditor(null, { kind: route === "posts" ? "post" : "job" }));
+  if (add) $("#new-job").onclick = () => (adds === "achadinhos" ? openOfferAdd() : openJobEditor(null, { kind: adds === "posts" ? "post" : "job" }));
   refreshStatus();
   refreshReviewBadge();
   Promise.resolve(ROUTES[route].render($("#view"))).catch((err) => {
@@ -544,9 +582,16 @@ async function refreshReviewBadge(origin = "") {
     badge.classList.toggle("hidden", !n);
   };
   try {
-    const [counts, mascote] = await Promise.all([api("/jobs/counts"), api("/jobs/counts?origin=mascote")]);
+    const none = { review: 0, active: 0, archived: 0 };
+    const [counts, mascote] = await Promise.all([
+      can("vagas.ver") ? api("/jobs/counts") : none,
+      can("mascote.ver", "match.usar") ? api("/jobs/counts?origin=mascote") : none,
+    ]);
     setBadge("#review-badge", counts.review);
     setBadge("#mascote-badge", mascote.review);
+    // Número no ícone do sistema instalado (iPhone, Android e computador)
+    if (mascote.review) navigator.setAppBadge?.(mascote.review).catch(() => {});
+    else navigator.clearAppBadge?.().catch(() => {});
     return origin === "mascote" ? mascote : counts;
   } catch {
     return null;
@@ -561,32 +606,32 @@ async function loadSettings(force = false) {
 // ------------------------------------------------------------------ painel
 async function renderDashboard(view) {
   view.innerHTML = `<div class="muted">Carregando…</div>`;
-  const [stats, posts, jobs] = await Promise.all([api("/dashboard"), api("/posts"), api("/jobs")]);
+  const [stats, posts, jobs] = await Promise.all([api("/dashboard"), can("envios.ver") ? api("/posts") : [], can("vagas.ver") ? api("/jobs") : []]);
   // O que espera uma ação sua vem primeiro; o botão cheio fica só no primeiro item
   const todo = [
-    !stats.groups && { tone: "warn", icon: "groups", title: "Nenhum grupo ativo", text: "Ative os grupos onde as vagas serão publicadas.", href: "#/grupos", cta: "Escolher grupos" },
-    stats.failedWeek && { tone: "danger", icon: "alert", title: `${plural(stats.failedWeek, "publicação", "publicações")} com falha`, text: "Nos últimos 7 dias.", href: "#/historico", cta: "Ver histórico" },
-    stats.mascoteReview && { icon: "cards", title: `${plural(stats.mascoteReview, "vaga", "vagas")} do Mascote para revisar`, text: "No Match, arraste para arquivar ou publicar.", href: "#/match", cta: "Abrir o Match", main: true },
-    stats.review && { icon: "instagram", title: `${plural(stats.review, "vaga", "vagas")} do Instagram para revisar`, text: "Revise e aprove antes de publicar.", href: "#/vagas", cta: "Revisar", review: true, main: true },
+    !stats.groups && can("grupos.editar") && { tone: "warn", icon: "groups", title: "Nenhum grupo ativo", text: "Ative os grupos onde as vagas serão publicadas.", href: "#/grupos", cta: "Escolher grupos" },
+    stats.failedWeek && can("envios.ver") && { tone: "danger", icon: "alert", title: `${plural(stats.failedWeek, "publicação", "publicações")} com falha`, text: "Nos últimos 7 dias.", href: "#/historico", cta: "Ver histórico" },
+    stats.mascoteReview && can("match.usar") && { icon: "cards", title: `${plural(stats.mascoteReview, "vaga", "vagas")} do Mascote para revisar`, text: "No Match, arraste para arquivar ou publicar.", href: "#/match", cta: "Abrir o Match", main: true },
+    stats.review && canEdit("vagas") && { icon: "instagram", title: `${plural(stats.review, "vaga", "vagas")} do Instagram para revisar`, text: "Revise e aprove antes de publicar.", href: "#/vagas", cta: "Revisar", review: true, main: true },
   ].filter(Boolean);
   const mainTodo = todo.find((t) => t.main);
   view.innerHTML = `
     ${todo.length ? `<section class="card todo" aria-label="Pendências">${todo.map((t) => `
       <div class="todo-item ${t.tone || ""}">${icon(t.icon)}<div><strong>${esc(t.title)}</strong><div class="small">${esc(t.text)}</div></div><a class="btn sm ${t === mainTodo ? "" : "secondary"}" href="${t.href}" ${t.review ? "data-tab-review" : ""}>${t.cta}</a></div>`).join("")}</section>` : ""}
     <div class="card stats strip">
-      <a class="stat" href="#/vagas"><div class="num">${stats.jobs}</div><div class="lbl">Vagas ativas</div></a>
-      <a class="stat" href="#/agendamentos"><div class="num">${stats.scheduled}</div><div class="lbl">Agendadas</div></a>
-      <a class="stat" href="#/historico"><div class="num">${stats.sentWeek}</div><div class="lbl">Enviadas em 7 dias</div></a>
-      <a class="stat" href="#/grupos"><div class="num">${stats.groups}</div><div class="lbl">Grupos ativos</div></a>
+      <a class="stat" ${to("vagas")}><div class="num">${stats.jobs}</div><div class="lbl">Vagas ativas</div></a>
+      <a class="stat" ${to("agendamentos")}><div class="num">${stats.scheduled}</div><div class="lbl">Agendadas</div></a>
+      <a class="stat" ${to("historico")}><div class="num">${stats.sentWeek}</div><div class="lbl">Enviadas em 7 dias</div></a>
+      <a class="stat" ${to("grupos")}><div class="num">${stats.groups}</div><div class="lbl">Grupos ativos</div></a>
     </div>
     <div class="stats-more">
-      <a href="#/instagram"><strong>${stats.igSentWeek}</strong> no Instagram em 7 dias, em ${plural(stats.igAccounts, "conta", "contas")}</a>
-      <a href="#/posts"><strong>${stats.posts}</strong> outros posts ativos</a>
-      <a href="#/custos"><strong>${fmtUsd(stats.aiCostMonth)}</strong> de IA neste mês</a>
+      <a ${to("instagram")}><strong>${stats.igSentWeek}</strong> no Instagram em 7 dias, em ${plural(stats.igAccounts, "conta", "contas")}</a>
+      <a ${to("posts")}><strong>${stats.posts}</strong> outros posts ativos</a>
+      ${stats.aiCostMonth === null ? "" : `<a href="#/custos"><strong>${fmtUsd(stats.aiCostMonth)}</strong> de IA neste mês</a>`}
     </div>
     <section class="card card-pad evo" id="evo" aria-label="Evolução no Instagram"><div class="muted">Carregando a evolução do Instagram…</div></section>
     <div class="grid-2" style="align-items:start;gap:20px">
-      <section class="card card-pad">
+      <section class="card card-pad" ${need("envios.ver")}>
         <div class="section-title"><h2>Próximas publicações</h2><a href="#/agendamentos" class="small">Ver todas</a></div>
         ${posts.length ? `<div class="list">${posts.slice(0, 6).map((p) => `
             <div class="list-item dash-item">
@@ -596,13 +641,13 @@ async function renderDashboard(view) {
             </div>`).join("")}</div>`
           : `<div class="empty" style="padding:24px">Nenhuma publicação agendada.</div>`}
       </section>
-      <section class="card card-pad">
+      <section class="card card-pad" ${need("vagas.ver")}>
         <div class="section-title"><h2>Vagas recentes</h2><a href="#/vagas" class="small">Abrir biblioteca</a></div>
         ${jobs.length ? `<div class="list">${jobs.slice(0, 6).map((j) => `
             <div class="list-item dash-item">
               <div class="post-thumb" style="width:44px;height:44px">${j.image ? `<img src="${imgUrl(j.image)}" alt="">` : icon("library")}</div>
               <div class="grow"><div class="title">${esc(j.title)}</div><div class="small muted">${esc([j.company, j.location].filter(Boolean).join(" · ") || "—")}</div></div>
-              <button class="btn secondary sm" data-publish="${j.id}">Publicar</button>
+              <button class="btn secondary sm" ${need("publicar")} data-publish="${j.id}">Publicar</button>
             </div>`).join("")}</div>`
           : `<div class="empty" style="padding:24px">A biblioteca está vazia. Clique em <strong>Nova vaga</strong> para começar.</div>`}
       </section>
@@ -893,6 +938,7 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
   const isPost = kind !== "job"; // posts e ofertas: sem revisão, sem empresa/local
   const isOffer = kind === "offer";
   const libraryState = libraryStates[origin || kind];
+  const area = contentArea(kind, isMascote);
   const counts = isPost
     ? await api(`/jobs/counts?kind=${kind}`).catch(() => ({ review: 0, active: 0, archived: 0 }))
     : (await refreshReviewBadge(origin)) || { review: 0, active: 0, archived: 0 };
@@ -911,9 +957,9 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       <label class="sort-label"><span>Ordenar por</span>
         <select id="sort">${SORT_OPTIONS.map(([v, l]) => `<option value="${v}" ${libraryState.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       </label>
-      ${isMascote ? `<button class="btn secondary sm tool-btn" id="mascote-conn" aria-label="Conexão com o n8n" title="Conexão com o n8n">${icon("link")}<span>Conexão com o n8n</span></button>` : ""}
+      ${isMascote ? `<button class="btn secondary sm tool-btn" ${need("configuracoes.editar")} id="mascote-conn" aria-label="Conexão com o n8n" title="Conexão com o n8n">${icon("link")}<span>Conexão com o n8n</span></button>` : ""}
     </div>
-    ${isMascote ? `${counts.review ? `<a class="match-cta" href="#/match"><span class="match-cta-ico">${icon("cards")}</span><span class="grow"><strong>Match</strong><span>${plural(counts.review, "vaga", "vagas")} para revisar, uma por vez. Arraste para arquivar ou publicar.</span></span><span class="match-cta-go">Começar</span></a>` : ""}
+    ${isMascote ? `${counts.review ? `<a class="match-cta" ${need("match.usar")} href="#/match"><span class="match-cta-ico">${icon("cards")}</span><span class="grow"><strong>Match</strong><span>${plural(counts.review, "vaga", "vagas")} para revisar, uma por vez. Arraste para arquivar ou publicar.</span></span><span class="match-cta-go">Começar</span></a>` : ""}
       <p class="muted small mascote-intro">Vagas que o Mascote (n8n) captou no Facebook e em outras fontes. Cada uma chega com a tag da cidade e o texto já escrito pela IA.</p>
       <div class="card ai-missing" id="ai-missing" hidden></div>` : ""}
     ${isPost && !isOffer ? `<p class="muted small" style="margin:-6px 0 16px">Avisos, dicas, divulgações e tudo o que não é vaga. Publique nos grupos do WhatsApp e no Instagram, na hora ou agendado.</p>` : ""}
@@ -954,7 +1000,7 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
     if (pending) textTimer = setTimeout(() => box.isConnected && loadMissingTexts().catch(() => {}), 5000);
     const jobs = (n) => plural(n, "vaga", "vagas");
     box.innerHTML = `${icon("sparkles")}<span>${pending ? `A IA está escrevendo o texto de <strong>${jobs(pending)}</strong>.` : ""} ${missing ? `<strong>${jobs(missing)}</strong> ainda com o texto original.` : ""}</span>
-      ${missing ? `<button type="button" class="btn ai sm">Gerar textos</button>` : ""}`;
+      ${missing ? `<button type="button" class="btn ai sm" ${need("ia", ...(can("match.usar") ? [] : ["mascote.editar"]))}>Gerar textos</button>` : ""}`;
     $("button", box)?.addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       if (!(await confirmDialog({ title: "Gerar textos com IA", message: `A IA vai escrever o texto de ${jobs(missing)} com o seu modelo padrão. Cada vaga é uma chamada paga à IA, registrada em Custos de IA.`, confirm: "Gerar textos" }))) return;
@@ -982,7 +1028,7 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       ${chip("", "Todas", null)}
       ${tags.map((t) => chip(String(t.id), esc(t.name), t.n)).join("")}
       ${chip("none", "Sem tag", untagged)}
-      ${isMascote ? "" : `<a class="link-btn small" href="#/instagram" style="margin-left:4px">Gerenciar tags dos perfis</a>`}`;
+      ${isMascote ? "" : `<a class="link-btn small" ${need("instagram.ver")} href="#/instagram" style="margin-left:4px">Gerenciar tags dos perfis</a>`}`;
     bar.hidden = false;
     $$("[data-ltag]", bar).forEach((b) => (b.onclick = () => {
       libraryState.tag = b.dataset.ltag;
@@ -1013,14 +1059,14 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       const review = libraryState.tab === "review";
       box.innerHTML = `<div class="card empty">${icon(review ? "checkCircle" : "bot")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : review ? "Nada para revisar" : libraryState.tab === "archived" ? "Nenhuma vaga arquivada" : "Nenhuma vaga aprovada ainda"}</h3>
         <p>${review ? "Quando o Mascote captar vagas, elas aparecem aqui para você revisar antes de publicar." : "Aprove as vagas da aba Para revisar para publicá-las."}</p>
-        ${review ? `<button class="btn secondary" id="empty-conn">${icon("link")}Conexão com o n8n</button>` : ""}</div>`;
+        ${review ? `<button class="btn secondary" id="empty-conn" ${need("configuracoes.editar")}>${icon("link")}Conexão com o n8n</button>` : ""}</div>`;
       $("#empty-conn", box)?.addEventListener("click", () => openMascoteConnection());
       return;
     }
     if (!jobs.length && libraryState.tab === "review") {
       box.innerHTML = `<div class="card empty">${icon("checkCircle")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : "Nada para revisar"}</h3>
         <p>As vagas importadas do feed do Instagram aparecem aqui para você revisar antes de publicar.</p>
-        <a class="btn secondary" href="#/instagram">${icon("instagram")}Perfis do Instagram</a></div>`;
+        <a class="btn secondary" ${need("instagram.ver")} href="#/instagram">${icon("instagram")}Perfis do Instagram</a></div>`;
       return;
     }
     if (!jobs.length) {
@@ -1028,14 +1074,14 @@ async function renderLibrary(view, kind = "job", { origin = "" } = {}) {
       box.innerHTML = isOffer
         ? `<div class="card empty">${icon("bag")}<h3>${libraryState.q ? "Nenhuma oferta encontrada" : libraryState.tab === "archived" ? "Nenhuma oferta arquivada" : "Nenhuma oferta ainda"}</h3>
             <p>${fresh ? "Publique um dos posts prontos da Lomadee, ou adicione um produto da Shopee pelo link." : ""}</p>
-            ${fresh ? `<button class="btn" id="empty-new">${icon("plus")}Adicionar oferta</button>` : ""}</div>`
+            ${fresh ? `<button class="btn" id="empty-new" ${needEdit(area)}>${icon("plus")}Adicionar oferta</button>` : ""}</div>`
         : isPost
         ? `<div class="card empty">${icon("megaphone")}<h3>${libraryState.q ? "Nenhum post encontrado" : libraryState.tab === "archived" ? "Nenhum post arquivado" : "Nenhum post ainda"}</h3>
             <p>${fresh ? "Crie avisos, dicas de carreira ou divulgações. A IA escreve o texto e cria a arte para você." : ""}</p>
-            ${fresh ? `<button class="btn" id="empty-new">${icon("plus")}Criar primeiro post</button>` : ""}</div>`
+            ${fresh ? `<button class="btn" id="empty-new" ${needEdit(area)}>${icon("plus")}Criar primeiro post</button>` : ""}</div>`
         : `<div class="card empty">${icon("library")}<h3>${libraryState.q ? "Nenhuma vaga encontrada" : libraryState.tab === "archived" ? "Nenhuma vaga arquivada" : "Sua biblioteca está vazia"}</h3>
             <p>${fresh ? "Cadastre uma vaga com imagem e/ou texto. A IA completa o que faltar." : ""}</p>
-            ${fresh ? `<button class="btn" id="empty-new">${icon("plus")}Cadastrar primeira vaga</button>` : ""}</div>`;
+            ${fresh ? `<button class="btn" id="empty-new" ${needEdit(area)}>${icon("plus")}Cadastrar primeira vaga</button>` : ""}</div>`;
       $("#empty-new", box)?.addEventListener("click", () => (isOffer ? openOfferAdd() : openJobEditor(null, { kind })));
       return;
     }
@@ -1114,7 +1160,7 @@ function jobCard(j) {
   const isPost = j.kind === "post";
   const isOffer = j.kind === "offer";
   const badges = [];
-  if (j.next_scheduled_at) badges.push(`<button class="badge brand badge-btn" data-action="schedules" data-id="${j.id}" title="Ver, alterar data ou cancelar agendamentos">${icon("clock").replace("<svg", '<svg width="12" height="12"')} ${esc(fmtDate(j.next_scheduled_at))}</button>`);
+  if (j.next_scheduled_at) badges.push(`<button class="badge brand badge-btn" data-action="schedules" data-id="${j.id}" title="Ver, alterar data ou cancelar agendamentos" ${can("envios.ver") ? "" : "disabled"}>${icon("clock").replace("<svg", '<svg width="12" height="12"')} ${esc(fmtDate(j.next_scheduled_at))}</button>`);
   if (j.times_sent) badges.push(`<span class="badge ok">${isPost ? "Publicado" : "Publicada"} ${j.times_sent}x</span>`);
   else if (j.status !== "review") badges.push(`<span class="badge">${isPost ? "Nunca publicado" : "Nunca publicada"}</span>`);
   if (!j.image) badges.push(`<span class="badge warn">Sem imagem</span>`);
@@ -1122,6 +1168,8 @@ function jobCard(j) {
   if (j.status === "review" && aiTextBadge(j)) badges.push(aiTextBadge(j));
   const archived = j.status === "archived";
   const review = j.status === "review";
+  const edit = canEdit(areaOf(j));
+  const approve = edit && (j.kind !== "job" || can("publicar")); // aprovar uma vaga já a libera para publicação
   if (j.duplicate_of && review) badges.unshift(`<span class="badge danger" title="Imagem muito parecida com: ${esc(j.duplicate_title || "vaga removida")}">Possível duplicata de #${j.duplicate_of}</span>`);
   const source = j.source === "instagram"
     ? `<a class="source-tag" href="${esc(j.source_url || `https://instagram.com/${j.source_username}`)}" target="_blank" rel="noopener" title="Ver publicação original">${icon("instagram")}@${esc(j.source_username)}${j.source_posted_at ? ` · ${esc(fmtDate(j.source_posted_at))}` : ""}</a>`
@@ -1141,22 +1189,25 @@ function jobCard(j) {
         <div class="job-badges">${badges.join("")}</div>
         <div class="job-foot">
           <span class="small muted" title="Última atualização">${icon("refresh").replace("<svg", '<svg width="12" height="12" style="vertical-align:-1px"')} ${esc(fmtDate(j.updated_at))}</span>
-          <select class="status-select ${j.status}" data-status-for="${j.id}" data-current="${j.status}" title="Alterar status">
-            ${statusOptions(j.kind, j.status)}
+          <select class="status-select ${j.status}" data-status-for="${j.id}" data-current="${j.status}" title="Alterar status" ${edit ? "" : "disabled"}>
+            ${statusOptions(j.kind, j.status, approve)}
           </select>
         </div>
       </div>
       <div class="job-actions">
-        ${review
+        ${!edit
+          ? `${j.status === "active" ? `<button class="btn soft sm" ${need("publicar")} data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>` : ""}
+             <button class="btn secondary sm" data-action="edit" data-id="${j.id}">Ver</button>`
+          : review
           ? `<button class="btn soft sm" data-action="edit" data-id="${j.id}">${icon("edit")}Revisar</button>
-             <button class="btn secondary sm" data-action="approve" data-id="${j.id}" title="Aprovar sem editar">${icon("check")}</button>
+             <button class="btn secondary sm" ${need("publicar")} data-action="approve" data-id="${j.id}" title="Aprovar sem editar">${icon("check")}</button>
              <button class="btn danger sm" data-action="discard" data-id="${j.id}" title="Descartar">${icon("x")}</button>`
           : archived
-          ? `<button class="btn secondary sm" data-action="unarchive" data-id="${j.id}">${icon("refresh")}Restaurar</button>
-             <button class="btn danger sm" data-action="delete" data-id="${j.id}" title="Excluir">${icon("trash")}</button>`
-          : `<button class="btn soft sm" data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>
+          ? `${approve ? `<button class="btn secondary sm" data-action="unarchive" data-id="${j.id}">${icon("refresh")}Restaurar</button>` : `<button class="btn secondary sm" data-action="edit" data-id="${j.id}">${icon("edit")}Editar</button>`}
+             <button class="btn danger sm" ${need("excluir")} data-action="delete" data-id="${j.id}" title="Excluir">${icon("trash")}</button>`
+          : `<button class="btn soft sm" ${need("publicar")} data-action="publish" data-id="${j.id}">${icon("send")}Publicar</button>
              <button class="btn secondary sm" data-action="edit" data-id="${j.id}" title="Editar">${icon("edit")}</button>
-             ${j.next_scheduled_at ? `<button class="btn secondary sm" data-action="schedules" data-id="${j.id}" title="Agendamentos (alterar data ou cancelar)">${icon("calendar")}</button>` : ""}
+             ${j.next_scheduled_at ? `<button class="btn secondary sm" ${need("envios.ver")} data-action="schedules" data-id="${j.id}" title="Agendamentos (alterar data ou cancelar)">${icon("calendar")}</button>` : ""}
              <button class="btn secondary sm" data-action="archive" data-id="${j.id}" title="Arquivar">${icon("archive")}</button>`}
       </div>
     </article>`;
@@ -1207,6 +1258,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   const draft = { ...job };
   const imageHistory = [];
   const kind = job.kind || "job";
+  const editable = canEdit(id ? areaOf(job) : contentArea(kind, false));
   const isReview = job.status === "review" && kind !== "offer"; // oferta em "review" é um post pronto: não passa por revisão
   const isPost = kind !== "job"; // posts e ofertas: sem empresa/local e sem revisão
   const isOffer = kind === "offer";
@@ -1215,7 +1267,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   const defaultProvider = settings?.image_provider?.value || "card";
   const canDraw = aiReady(settings, "openai"); // ilustração e restauração com IA
   // Modelos salvos (Modelos de IA) para este tipo de publicação
-  const templates = isOffer ? [] : await api("/templates").then((all) => all.filter((t) => t.kind === kind)).catch(() => []);
+  const templates = isOffer || !editable ? [] : await api("/templates").then((all) => all.filter((t) => t.kind === kind)).catch(() => []);
   const imageTpls = templates.filter((t) => t.type === "image");
   const textTpls = templates.filter((t) => t.type === "text");
   const tplReady = (t) => aiReady(settings, t.engine);
@@ -1224,16 +1276,16 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
 
   const foldOpen = isNarrow() ? "" : "open"; // no celular as ferramentas de imagem abrem com um toque
   const m = openModal(`
-    <div class="modal-head"><h2>${isOffer ? "Editar oferta" : isPost ? (id ? "Editar post" : "Novo post") : id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
-    <div class="modal-body">
+    <div class="modal-head"><h2>${!editable ? esc(job.title) : isOffer ? "Editar oferta" : isPost ? (id ? "Editar post" : "Novo post") : id ? "Editar vaga" : "Nova vaga"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-body ${editable ? "" : "read-only"}">
       ${kind === "post" && !id ? `<div class="source-banner">${icon("megaphone")}<div style="flex:1">Posts que não são vagas: avisos para o grupo, dicas de carreira, divulgação de cursos, eventos ou do seu site. Escreva o texto (ou peça para a IA) e, se quiser, gere uma arte.</div></div>` : ""}
       ${fromInstagram ? `<div class="source-banner">
         ${icon("instagram")}<div style="flex:1">Importada do feed de <strong>@${esc(job.source_username)}</strong>${job.source_posted_at ? `, publicada em ${esc(fmtDate(job.source_posted_at))}` : ""}.
-        ${isReview ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}</div>
+        ${isReview && canEdit(areaOf(job)) && can("publicar") ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}</div>
         ${job.source_url ? `<a class="btn secondary sm" href="${esc(job.source_url)}" target="_blank" rel="noopener">${icon("external")}Ver original</a>` : ""}
       </div>` : ""}
       ${job.source === "mascote" ? mascoteBanner(job, isReview) : ""}
-      ${isReview && job.duplicate_of ? `<div class="dup-banner">A imagem é muito parecida com a vaga <strong>#${job.duplicate_of}${job.duplicate_title ? ` — ${esc(job.duplicate_title)}` : ""}</strong>. Se for a mesma vaga, clique em <strong>Descartar</strong>. ${job.duplicate_title ? `<button type="button" class="link-btn" id="open-dup">Abrir a outra vaga</button>` : ""}</div>` : ""}
+      ${isReview && job.duplicate_of ? `<div class="dup-banner">A imagem é muito parecida com a vaga <strong>#${job.duplicate_of}${job.duplicate_title ? ` — ${esc(job.duplicate_title)}` : ""}</strong>.${editable ? " Se for a mesma vaga, clique em <strong>Descartar</strong>." : ""} ${job.duplicate_title ? `<button type="button" class="link-btn" id="open-dup">Abrir a outra vaga</button>` : ""}</div>` : ""}
       <div class="editor">
         <div>
           <div class="label" style="margin-bottom:6px">${isOffer ? "Imagem da oferta" : isPost ? "Imagem do post (opcional no WhatsApp, obrigatória no Instagram)" : "Imagem da vaga"}</div>
@@ -1250,7 +1302,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
             <div class="row">
               <select id="enh-mode" style="flex:1">
                 <option value="local">Nitidez e ampliação (rápido, mantém o conteúdo)</option>
-                <option value="ai" ${canDraw ? "" : "disabled"}>Restauração com IA${canDraw ? "" : " — configure a chave"}</option>
+                ${can("ia") ? `<option value="ai" ${canDraw ? "" : "disabled"}>Restauração com IA${canDraw ? "" : " — configure a chave"}</option>` : ""}
               </select>
               <button class="btn secondary sm" id="enh">${icon("wand")}Melhorar</button>
             </div>
@@ -1263,7 +1315,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               <button class="btn secondary sm" id="of-photo">${icon("image")}Foto do produto</button>
               <button class="btn secondary sm" id="of-card">${icon("tag")}Arte com preço</button>
             </div>
-          </div>` : `<details class="ai-box fold" style="margin-top:14px" ${draft.image ? foldOpen : "open"}>
+          </div>` : `<details class="ai-box fold" ${need("ia")} style="margin-top:14px" ${draft.image ? foldOpen : "open"}>
             <summary class="label">${icon("sparkles")}Gerar imagem com IA</summary>
             <div class="small muted" style="margin-bottom:10px">Cria uma arte a partir do texto ${isPost ? "do post" : "da vaga"}.</div>
             <div class="row">
@@ -1274,7 +1326,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
               </select>
               <button class="btn ai sm" id="gen-img">${icon("sparkles")}Gerar</button>
             </div>
-            <div class="small" style="margin-top:8px"><a class="link-btn small" href="#/modelos" target="_blank" rel="noopener">${imageTpls.length ? "Gerenciar modelos de imagem" : "Criar um modelo de imagem com o seu padrão"}</a></div>
+            <div class="small" style="margin-top:8px"><a class="link-btn small" ${need("modelos.ver")} href="#/modelos" target="_blank" rel="noopener">${imageTpls.length ? "Gerenciar modelos de imagem" : "Criar um modelo de imagem com o seu padrão"}</a></div>
           </details>`}
         </div>
         <div>
@@ -1289,7 +1341,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
           <div class="field"><label for="job-tags">Tags</label>
             <input id="job-tags" type="text" value="${esc((job.job_tags || []).map((t) => t.name).join(", "))}" placeholder="Ex.: Dourados/MS, Indústria">
             <span class="hint">Separe por vírgula. Servem para filtrar a biblioteca e para a automação do Instagram por tag.${job.source_tags?.length ? ` Herdadas do perfil do Instagram: ${job.source_tags.map((t) => tagChip(t)).join(" ")}` : ""}</span></div>`}
-          <div class="ai-box">
+          <div class="ai-box" ${need("ia")}>
             <div class="row">
               <div style="flex:1;min-width:200px">
                 <div class="label">${icon("sparkles").replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px"')} Texto com IA</div>
@@ -1303,7 +1355,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
                 <option value="system">Padrão do sistema</option>
                 ${textTpls.map((t) => `<option value="${t.id}" ${defaultTextTpl?.id === t.id ? "selected" : ""}>${esc(t.name)}${t.is_default ? " ★" : ""}</option>`).join("")}
               </select>
-              <a class="link-btn small" href="#/modelos" target="_blank" rel="noopener">${textTpls.length ? "Gerenciar" : "Criar modelo"}</a>
+              <a class="link-btn small" ${need("modelos.ver")} href="#/modelos" target="_blank" rel="noopener">${textTpls.length ? "Gerenciar" : "Criar modelo"}</a>
             </div>` : ""}
             <input type="text" id="instructions" placeholder="${isOffer ? "Instruções opcionais (ex.: destacar que é ótimo para presente, tom mais divertido…)" : isPost ? "Sobre o que é o post? (ex.: divulgar o site vagacerta.tedsptech.com com 3 benefícios)" : "Instruções opcionais (ex.: destacar que é para PCD, tom mais formal…)"}" style="margin-top:10px">
           </div>
@@ -1317,25 +1369,27 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
           </div>
           <div class="label" style="margin-bottom:6px">Pré-visualização</div>
           <div class="wa"><div class="wa-bubble" id="preview"></div></div>
-          ${id ? `<div class="row" style="margin:20px 0 6px"><span class="label">Agendamentos ${isOffer ? "desta oferta" : isPost ? "deste post" : "desta vaga"}</span><span class="spacer"></span>
-              ${job.status === "active" ? `<button type="button" class="btn ghost sm" id="new-sched">${icon("plus")}Novo agendamento</button>` : ""}</div>
+          ${id && can("envios.ver") ? `<div class="row" style="margin:20px 0 6px"><span class="label">Agendamentos ${isOffer ? "desta oferta" : isPost ? "deste post" : "desta vaga"}</span><span class="spacer"></span>
+              ${job.status === "active" ? `<button type="button" class="btn ghost sm" id="new-sched" ${need("publicar")}>${icon("plus")}Novo agendamento</button>` : ""}</div>
             <div class="sched-box" id="job-scheds"><div class="small muted">Carregando…</div></div>` : ""}
         </div>
       </div>
     </div>
     <div class="modal-foot">
-      ${id ? `<label class="foot-status">Status
-          <select id="job-status">${statusOptions(kind, job.status)}</select>
+      ${id && editable ? `<label class="foot-status">Status
+          <select id="job-status">${statusOptions(kind, job.status, isPost || can("publicar"))}</select>
         </label>` : ""}
-      ${isReview
+      ${!editable
+        ? `<button class="btn secondary" data-close>Fechar</button>`
+        : isReview
         ? `<button class="btn danger" id="discard">${icon("x")}Descartar</button>
            <button class="btn secondary" data-close>Cancelar</button>
-           <button class="btn secondary" id="save">Salvar<span class="only-wide"> sem aprovar</span></button>
-           <button class="btn secondary" id="approve">${icon("check")}Aprovar</button>
-           <button class="btn" id="save-publish">${icon("send")}Aprovar e publicar</button>`
+           <button class="btn ${can("publicar") ? "secondary" : ""}" id="save">Salvar<span class="only-wide"> sem aprovar</span></button>
+           <button class="btn secondary" id="approve" ${need("publicar")}>${icon("check")}Aprovar</button>
+           <button class="btn" id="save-publish" ${need("publicar")}>${icon("send")}Aprovar e publicar</button>`
         : `<button class="btn secondary" data-close>Cancelar</button>
-           <button class="btn secondary" id="save">${isOffer ? "Salvar oferta" : isPost ? "Salvar post" : "Salvar na biblioteca"}</button>
-           <button class="btn" id="save-publish">${icon("send")}Salvar e publicar</button>`}
+           <button class="btn ${can("publicar") ? "secondary" : ""}" id="save">${isOffer ? "Salvar oferta" : isPost ? "Salvar post" : !id && !can("publicar") ? "Enviar para revisão" : "Salvar na biblioteca"}</button>
+           <button class="btn" id="save-publish" ${need("publicar")}>${icon("send")}Salvar e publicar</button>`}
     </div>`);
   const el = m.el;
   const f = (s) => $(s, el);
@@ -1383,6 +1437,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   }
 
   async function uploadFile(file) {
+    if (!editable) return;
     if (!file || !file.type.startsWith("image/")) return toast("Escolha um arquivo de imagem.", "error");
     syncImage("Enviando imagem…");
     try {
@@ -1397,6 +1452,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   }
 
   const dz = f("#dz");
+  if (!editable) $$(".modal-body input, .modal-body textarea, .modal-body select", el).forEach((i) => (i.disabled = true));
   dz.onclick = () => f("#file").click();
   dz.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && f("#file").click();
   f("#pick").onclick = () => f("#file").click();
@@ -1516,15 +1572,15 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
     });
     if (!saved) return;
     m.close();
-    toast(isOffer ? "Oferta atualizada." : isPost ? (id ? "Post atualizado." : "Post salvo.") : approve ? "Vaga aprovada." : id ? "Vaga atualizada." : "Vaga adicionada à biblioteca.", "success");
+    toast(isOffer ? "Oferta atualizada." : isPost ? (id ? "Post atualizado." : "Post salvo.") : approve ? "Vaga aprovada." : id ? "Vaga atualizada." : saved.status === "review" ? "Vaga enviada para revisão." : "Vaga adicionada à biblioteca.", "success");
     autoToast(saved.auto);
     if (saved.duplicate) toast(`Atenção: parece igual à vaga "${saved.duplicate.title}" (${saved.duplicate.reason}).`, "error");
     reloadView();
     refreshReviewBadge();
     if (thenPublish) openPublish({ jobId: saved.id });
   }
-  f("#save").onclick = (e) => save(e.currentTarget, false);
-  f("#save-publish").onclick = (e) => save(e.currentTarget, true, isReview);
+  f("#save")?.addEventListener("click", (e) => save(e.currentTarget, false));
+  f("#save-publish")?.addEventListener("click", (e) => save(e.currentTarget, true, isReview));
   f("#approve")?.addEventListener("click", (e) => save(e.currentTarget, false, true));
   f("#mascote-img")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
@@ -1544,7 +1600,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
       reloadView();
       refreshReviewBadge();
     }));
-  if (id) {
+  if (f("#job-scheds")) {
     renderJobSchedules(f("#job-scheds"), id, { onChange: reloadView }).catch((err) => toast(err.message, "error"));
     f("#new-sched")?.addEventListener("click", () => openPublish({ jobId: id }));
   }
@@ -1576,7 +1632,7 @@ async function openJobEditor(id, { kind: newKind = "job" } = {}) {
   }
 
   syncImage();
-  if (!isTouch()) setTimeout(() => f("#title").focus(), 50);
+  if (!isTouch() && editable) setTimeout(() => f("#title").focus(), 50);
 }
 
 // ------------------------------------------------------------------ vagas do mascote
@@ -1602,13 +1658,13 @@ function mascoteBanner(job, isReview) {
   const label = MASCOTE_FIELDS.reduce((acc, [k, l]) => ({ ...acc, [k]: l }), {});
   return `<div class="source-banner mascote">
     ${icon("bot")}<div style="flex:1;min-width:0">Captada pelo Mascote${job.source_name ? ` no <strong>${esc(job.source_name)}</strong>` : ""}${job.source_origin ? ` (${esc(job.source_origin)})` : ""}${job.source_posted_at ? `, publicada em ${esc(fmtDate(job.source_posted_at))}` : ""}.
-      ${isReview ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}
+      ${isReview && canEdit(areaOf(job)) && can("publicar") ? "Revise a imagem e o texto e clique em <strong>Aprovar</strong> para liberar a publicação." : ""}
       ${!job.image && job.source_image_url ? `<div class="small" id="mascote-noimg" style="margin-top:4px">A vaga está sem a imagem original. Clique em <strong>Buscar imagem</strong>. Se ela não estiver aberta ao público (comum em grupos do Facebook), abra em <strong>Ver imagem</strong>, salve e envie aqui, ou gere uma arte com IA.</div>` : ""}
       ${rows.length ? `<details class="mascote-data"><summary>Dados recebidos${job.mascote?.received_at ? ` em ${esc(fmtDate(job.mascote.received_at))}` : ""}</summary>
         <dl>${rows.map(([k, v]) => `<dt>${esc(label[k] || k)}</dt><dd>${v}</dd>`).join("")}</dl></details>` : ""}
     </div>
     <div class="banner-actions">
-      ${job.source_image_url ? `<button type="button" class="btn ${job.image ? "secondary " : ""}sm" id="mascote-img">${icon("refresh")}${job.image ? "Buscar imagem de novo" : "Buscar imagem"}</button>` : ""}
+      ${job.source_image_url ? `<button type="button" class="btn ${job.image ? "secondary " : ""}sm" ${needEdit("mascote")} id="mascote-img">${icon("refresh")}${job.image ? "Buscar imagem de novo" : "Buscar imagem"}</button>` : ""}
       ${job.source_url ? `<a class="btn secondary sm" href="${esc(job.source_url)}" target="_blank" rel="noopener">${icon("external")}Ver original</a>` : ""}
       ${job.source_image_url ? `<a class="btn secondary sm" href="${esc(job.source_image_url)}" target="_blank" rel="noopener">${icon("image")}Ver imagem</a>` : ""}
     </div>
@@ -1632,7 +1688,7 @@ async function openMascoteConnection() {
       <div class="field"><label>Token</label>
         ${info.token_set
           ? `<div class="row"><input type="password" readonly value="••••••••••••••••" id="mc-token" style="flex:1"><button class="btn secondary sm" id="mc-show">Mostrar</button><button class="btn secondary sm" id="mc-copy">Copiar</button></div>
-             <span class="hint">No n8n, no nó <strong>Enviar para Central Vaga Certa</strong>, crie uma credencial <strong>Bearer Auth</strong> e cole este token.${info.token_from_env ? " Definido na variável MASCOTE_TOKEN do servidor." : ""}</span>
+             <span class="hint">No n8n, no nó que envia as vagas para a Central, crie uma credencial <strong>Bearer Auth</strong> e cole este token.${info.token_from_env ? " Definido na variável MASCOTE_TOKEN do servidor." : ""}</span>
              ${info.token_from_env ? "" : `<button class="link-btn small" id="mc-new" style="margin-top:6px">Gerar novo token (o anterior para de funcionar)</button>`}`
           : `<p class="small" style="margin:0 0 8px">Nenhum token ainda. Gere um para liberar a entrada das vagas.</p><button class="btn sm" id="mc-new">${icon("zap")}Gerar token</button>`}
       </div>
@@ -1699,27 +1755,101 @@ function matchCard(j) {
     </div>`;
 }
 
+// ---- progresso do Match: conta vagas decididas, publicadas ou arquivadas, sem premiar uma escolha mais que a outra
+const COMBO_MS = 120_000; // dá tempo de ler cada vaga sem perder a sequência
+const matchRun = { combo: 0, at: 0, seen: new Set() };
+const PRAISE = {
+  publish: ["Certeira!", "Mandou bem!", "No alvo!", "Alguém vai adorar essa", "Boa escolha!", "Tá voando!"],
+  archive: ["Boa triagem", "Fila mais leve", "Olho afiado", "Bem decidido", "Limpinho!", "Só fica o que vale"],
+};
+const pick = (list) => list[(Math.random() * list.length) | 0];
+function levelOf({ levels, total }) {
+  const i = levels.findLastIndex((l) => total >= l.at);
+  const next = levels[i + 1];
+  return { name: levels[i].name, next, left: next ? next.at - total : 0, pct: next ? ((total - levels[i].at) / (next.at - levels[i].at)) * 100 : 100 };
+}
+const weekBars = ({ week, goal }) => {
+  const max = Math.max(goal, ...week.map((d) => d.n));
+  return `<div class="mg-week" role="img" aria-label="Vagas revisadas nos últimos 7 dias: ${week.map((d) => d.n).join(", ")}">${week.map((d, i) => {
+    const label = i === week.length - 1 ? "hoje" : new Date(`${d.day}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short" }).slice(0, 3);
+    return `<span class="${d.n >= goal ? "hit" : ""}"><b>${d.n || ""}</b><i style="height:${d.n ? Math.max(6, (d.n / max) * 100) : 0}%"></i><small>${label}</small></span>`;
+  }).join("")}</div>`;
+};
+const levelBar = (stats) => {
+  const level = levelOf(stats);
+  return `<div class="mg-level-box"><div class="row"><strong>${esc(level.name)}</strong><span class="spacer"></span><span class="small muted">${plural(stats.total, "vaga revisada", "vagas revisadas")}</span></div>
+    <div class="mg-bar"><i style="width:${level.pct}%"></i></div>
+    <span class="small muted">${level.next ? `${level.left === 1 ? "Falta 1 vaga" : `Faltam ${fmtInt(level.left)} vagas`} para ${esc(level.next.name)}` : "Nível máximo. Respeito!"}</span></div>`;
+};
+
+/** Folha com nível, semana e a meta diária, que cada pessoa ajusta. */
+function openProgress(stats, onGoal) {
+  const m = openModal(`
+    <div class="modal-head"><h2>Seu progresso</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <div class="modal-body">
+      ${levelBar(stats)}
+      <div class="mg-nums"><span><strong>${stats.today}</strong>hoje</span><span><strong>${stats.streak}</strong>${stats.streak === 1 ? "dia seguido" : "dias seguidos"}</span><span><strong>${Math.max(stats.best, stats.today)}</strong>recorde</span></div>
+      <div id="mg-week">${weekBars(stats)}</div>
+      <div class="access-row"><span class="grow"><strong>Meta do dia</strong><small>Quantas vagas você quer revisar por dia.</small></span>
+        <span class="mg-stepper"><button type="button" class="icon-btn" data-goal="-5" aria-label="Diminuir a meta">−</button><output id="mg-goal">${stats.goal}</output><button type="button" class="icon-btn" data-goal="5" aria-label="Aumentar a meta">+</button></span></div>
+      <p class="small muted" style="margin:14px 0 0">Publicar e arquivar contam igual: o que vale é a decisão certa. Dia sem vaga nova não quebra a sequência.</p>
+    </div>`, { narrow: true });
+  let timer;
+  $$("[data-goal]", m.el).forEach((b) => (b.onclick = () => {
+    const step = Number(b.dataset.goal);
+    stats.goal = Math.max(5, Math.min(200, Math.round(stats.goal / 5) * 5 + step));
+    $("#mg-goal", m.el).textContent = stats.goal;
+    $("#mg-week", m.el).innerHTML = weekBars(stats);
+    onGoal();
+    clearTimeout(timer); // salva uma vez quando os toques param
+    timer = setTimeout(() => api("/match/goal", { method: "PUT", body: { goal: stats.goal } }).catch((err) => toast(err.message, "error")), 500);
+  }));
+}
+
+/** Na primeira vez pelo ícone da Tela de Início, oferece ligar os avisos. Uma vez só por aparelho. */
+async function offerPush() {
+  const KEY = "push-oferta";
+  if (!isStandalone() || !pushTopics().length || localStorage.getItem(KEY)) return;
+  const { status, asked } = await pushState();
+  if (status !== "off" || asked || $("#modal-root").children.length) return;
+  localStorage.setItem(KEY, "1");
+  const m = openModal(`
+    <div class="modal-body push-offer">${icon("bell")}<h2>Avisar quando chegar vaga nova?</h2>
+      <p class="muted">Você recebe uma notificação neste aparelho${pushTopics().length > 1 ? ", e toda segunda um resumo dos seguidores" : ""}. Dá para desligar quando quiser.</p></div>
+    <div class="modal-foot"><button class="btn secondary" data-close>Agora não</button><button class="btn" id="po-go">${icon("bell")}Ativar</button></div>`, { narrow: true });
+  $("#po-go", m.el).onclick = (e) =>
+    withBusy(e.currentTarget, async () => {
+      await enablePush(api).finally(() => m.close());
+      toast("Notificações ativadas neste aparelho.", "success");
+    });
+}
+
 /** Match: uma vaga por vez. Arrastar para a esquerda arquiva; para a direita, aprova e publica. */
 async function renderMatch(view) {
   const filter = libraryStates.mascote; // a mesma tag escolhida na lista de Vagas do Mascote
   const tally = { published: 0, archived: 0 };
   const undoStack = [];
   const cards = new Map(); // id da vaga → elemento
+  const decided = new Set(); // revisadas nesta visita: uma resposta atrasada do servidor não as traz de volta
+  const canPublish = can("publicar");
   let queue = [];
   let locked = false;
+  let stats = null; // progresso da pessoa (sequência, meta e nível)
 
   view.innerHTML = `
     <div class="match">
       <div class="match-top">
-        <a class="icon-btn" href="#/mascote" aria-label="Voltar para Vagas do Mascote">${icon("back")}</a>
         <div class="match-count" id="m-count" aria-live="polite"></div>
         <select id="m-tag" aria-label="Filtrar por tag" hidden></select>
+        <button type="button" class="icon-btn" id="m-sound"></button>
+        <a class="icon-btn" ${need("mascote.ver")} href="#/mascote" title="Ver a lista das vagas do Mascote" aria-label="Ver a lista das vagas do Mascote">${icon("list")}</a>
       </div>
+      <button type="button" class="mg-strip" id="m-progress" hidden></button>
       <div class="match-deck" id="m-deck"><div class="muted">Carregando…</div></div>
       <div class="match-actions" id="m-actions" hidden>
         <button type="button" data-do="undo"><span class="round">${icon("undo")}</span>Desfazer</button>
         <button type="button" data-do="archive" class="no"><span class="round big">${icon("x")}</span>Arquivar</button>
-        <button type="button" data-do="publish" class="yes"><span class="round big">${icon("send")}</span>Publicar</button>
+        <button type="button" data-do="publish" class="yes" ${need("publicar")}><span class="round big">${icon("send")}</span>Publicar</button>
         <button type="button" data-do="later"><span class="round">${icon("skip")}</span>Depois</button>
       </div>
       <p class="match-keys small muted">Teclado: <kbd>←</kbd> arquivar <kbd>→</kbd> publicar <kbd>↓</kbd> depois <kbd>Z</kbd> desfazer</p>
@@ -1727,6 +1857,18 @@ async function renderMatch(view) {
   const root = $(".match", view);
   const deck = $("#m-deck", view);
   const button = (name) => $(`[data-do="${name}"]`, view);
+  root.addEventListener("pointerup", unlockSound); // o som só é liberado depois de um toque
+  const syncSound = () => {
+    const label = isMuted() ? "Ligar os sons" : "Desligar os sons";
+    Object.assign($("#m-sound", view), { innerHTML: icon(isMuted() ? "mute" : "sound"), title: label, ariaLabel: label });
+  };
+  syncSound();
+  $("#m-sound", view).onclick = () => {
+    setMuted(!isMuted());
+    unlockSound();
+    syncSound();
+    play("publish");
+  };
 
   const fetchQueue = () =>
     api(`/jobs?${new URLSearchParams({ status: "review", kind: "job", origin: "mascote", sort: "created", ...(filter.tag ? { tag: filter.tag } : {}) })}`);
@@ -1740,6 +1882,94 @@ async function renderMatch(view) {
     select.innerHTML = `<option value="">Todas as tags</option>${options.map((t) => `<option value="${t.id}">${esc(t.name)} (${t.n})</option>`).join("")}${untagged ? `<option value="none">Sem tag (${untagged})</option>` : ""}`;
     select.value = filter.tag;
     select.hidden = !options.length;
+  }
+
+  // -------------------------------------------------- progresso e efeitos
+  async function loadStats() {
+    stats = await api(`/match/stats?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`).catch(() => stats);
+    syncStats();
+  }
+  function syncStats() {
+    const strip = $("#m-progress", view);
+    if (!stats || !strip) return;
+    const pct = Math.min(100, (stats.today / stats.goal) * 100);
+    const hit = stats.today >= stats.goal;
+    strip.hidden = false;
+    strip.setAttribute("aria-label", `Seu progresso: ${stats.today} de ${stats.goal} hoje, ${plural(stats.streak, "dia seguido", "dias seguidos")}, nível ${levelOf(stats).name}`);
+    if (!strip.firstElementChild) strip.innerHTML = `<span class="mg-flame">${icon("flame")}<b></b></span><span class="mg-goal"><span class="mg-bar"><i></i></span></span><span class="mg-today"></span><span class="mg-level"></span>`;
+    $(".mg-flame", strip).classList.toggle("lit", stats.today > 0);
+    $(".mg-flame b", strip).textContent = stats.streak;
+    $(".mg-bar i", strip).style.width = `${pct}%`;
+    strip.classList.toggle("hit", hit);
+    $(".mg-today", strip).textContent = `${stats.today}/${stats.goal} hoje`;
+    $(".mg-level", strip).textContent = levelOf(stats).name;
+  }
+  $("#m-progress", view).onclick = () => stats && openProgress(stats, syncStats);
+  const bump = (el) => {
+    if (!el) return;
+    el.classList.remove("bump");
+    void el.offsetWidth; // reinicia a animação
+    el.classList.add("bump");
+  };
+  function float(html, className) {
+    const el = document.createElement("div");
+    el.className = className;
+    el.setAttribute("aria-hidden", "true");
+    el.innerHTML = html;
+    $(`.${className.split(" ")[0]}`, root)?.remove();
+    root.appendChild(el);
+    el.addEventListener("animationend", () => el.remove());
+  }
+  function count(by) {
+    if (!stats) return;
+    const before = stats.today;
+    stats.today = Math.max(0, stats.today + by);
+    stats.total = Math.max(0, stats.total + by);
+    stats.week.at(-1).n = stats.today;
+    if (!before !== !stats.today) stats.streak += by; // o dia entra na sequência com a primeira vaga
+    syncStats();
+  }
+  /** Conquista desta decisão, a mais importante primeiro. Cada uma aparece uma vez por dia. */
+  function milestone(levelBefore) {
+    const day = stats?.week.at(-1).day;
+    const found = [
+      stats && levelOf(stats).name !== levelBefore && [`nivel ${levelOf(stats).name}`, "shield", "Novo nível", levelOf(stats).name],
+      stats && stats.today === stats.goal && [`meta ${stats.goal}`, "checkCircle", "Meta do dia batida!", `${stats.goal} vagas revisadas hoje`],
+      stats && stats.best >= 5 && stats.today === stats.best + 1 && ["recorde", "sparkles", "Novo recorde!", `${stats.today} vagas em um dia`],
+      stats && stats.today === 1 && stats.streak > 1 && ["dias", "flame", `${stats.streak} dias seguidos`, "Sequência mantida"],
+      matchRun.combo % 10 === 0 && [`combo ${matchRun.combo}`, "flame", `${matchRun.combo} em sequência!`, "Ritmo excelente"],
+    ].find((x) => x && !matchRun.seen.has(`${day} ${x[0]}`));
+    if (found) matchRun.seen.add(`${day} ${found[0]}`);
+    return found;
+  }
+  function reward(action) {
+    const now = Date.now();
+    matchRun.combo = now - matchRun.at < COMBO_MS ? matchRun.combo + 1 : 1;
+    matchRun.at = now;
+    const { combo } = matchRun;
+    const levelBefore = stats && levelOf(stats).name;
+    count(1);
+    bump($(".mg-today", root));
+    if (stats?.today === 1) bump($(".mg-flame", root));
+    const phrase = combo % 5 === 0 || Math.random() < 0.4 ? `<small>${pick(PRAISE[action])}</small>` : "";
+    float(`<b>+1</b>${combo > 2 ? `<span>${combo} em sequência</span>` : ""}${phrase}`, `m-pop ${action}`);
+    const from = button(action);
+    burst($(".round", from), action === "publish" ? { count: 34 + Math.min(40, combo * 4), power: 640 } : { count: 10, power: 300, colors: ["#a8a29e", "#d6d1cd", "#f97316"] });
+    const big = milestone(levelBefore);
+    if (big) {
+      const [, ico, title, text] = big;
+      float(`${icon(ico)}<span><strong>${esc(title)}</strong>${esc(text)}</span>`, "m-banner");
+      celebrate();
+      play("milestone");
+      buzz([20, 40, 20, 40, 60]);
+    } else {
+      play(action, combo);
+      buzz(action === "publish" ? [12, 30, 18] : 12);
+    }
+  }
+  function unreward() {
+    matchRun.combo = Math.max(0, matchRun.combo - 1);
+    count(-1);
   }
 
   // -------------------------------------------------- pilha de cartões
@@ -1790,8 +2020,13 @@ async function renderMatch(view) {
     pollTexts();
   }
   function sync() {
-    $("#m-count", view).innerHTML = queue.length ? `<strong>${queue.length}</strong> para revisar` : "";
+    const total = $("#m-count", view);
+    const changed = total.dataset.n && total.dataset.n !== String(queue.length);
+    total.dataset.n = queue.length;
+    total.innerHTML = queue.length ? `<strong>${queue.length}</strong> para revisar` : "";
+    if (changed) bump($("strong", total));
     $("#m-actions", view).hidden = !queue.length && !undoStack.length;
+    $("#m-actions", view).classList.toggle("solo", !queue.length);
     button("undo").disabled = !undoStack.length;
     button("undo").title = undoStack.length ? `Trazer de volta: ${undoStack.at(-1).job.title}` : "";
     button("later").disabled = queue.length < 2;
@@ -1802,10 +2037,20 @@ async function renderMatch(view) {
       tally.published ? `<span><strong>${tally.published}</strong> publicada${tally.published > 1 ? "s" : ""} ou agendada${tally.published > 1 ? "s" : ""}</span>` : "",
       tally.archived ? `<span><strong>${tally.archived}</strong> arquivada${tally.archived > 1 ? "s" : ""}</span>` : "",
     ].join("");
-    deck.innerHTML = `<div class="m-done">${icon("checkCircle")}<h2>${filter.tag ? "Nada para revisar nesta tag" : "Tudo revisado"}</h2>
+    const worked = tally.published + tally.archived > 0;
+    const title = filter.tag ? "Nada para revisar nesta tag" : worked ? pick(["Fila zerada!", "Tudo revisado!", "Missão cumprida!"]) : "Tudo revisado";
+    deck.innerHTML = `<div class="m-done ${worked ? "party" : ""}"><span class="m-done-ico">${icon("checkCircle")}</span><h2>${title}</h2>
       ${done ? `<div class="m-tally">${done}</div>` : `<p class="muted">Quando o Mascote captar vagas novas, elas aparecem aqui.</p>`}
-      <div class="row">${filter.tag ? `<button type="button" class="btn" id="m-all">Ver todas as tags</button>` : `<a class="btn" href="#/agendamentos">${icon("clock")}Ver agendamentos</a>`}
-        <a class="btn secondary" href="#/mascote">Vagas do Mascote</a></div></div>`;
+      ${stats?.total ? `<div class="m-done-stats">${weekBars(stats)}${levelBar(stats)}</div>` : ""}
+      <div class="row">${filter.tag ? `<button type="button" class="btn" id="m-all">Ver todas as tags</button>` : `<a class="btn secondary" ${need("envios.ver")} href="#/agendamentos">${icon("clock")}Ver agendamentos</a>`}
+        <a class="btn secondary hidden" id="m-notify" href="#/conta">${icon("bell")}Avisar quando chegar vaga</a></div></div>`;
+    pushState().then(({ status }) => status !== "on" && status !== "unsupported" && $("#m-notify", deck)?.classList.remove("hidden")).catch(() => {});
+    if (worked && !filter.tag) {
+      countUp($$(".m-tally strong", deck));
+      celebrate(200);
+      play("finish");
+      buzz([20, 50, 20, 50, 90]);
+    }
     $("#m-all", deck)?.addEventListener("click", () => {
       filter.tag = "";
       $("#m-tag", view).value = "";
@@ -1814,15 +2059,35 @@ async function renderMatch(view) {
     sync();
   }
 
+  function countUp(items) {
+    if (reducedMotion()) return;
+    items.forEach((el) => {
+      const end = Number(el.textContent);
+      const start = performance.now();
+      (function tick(now) {
+        const t = Math.min(1, (now - start) / 700);
+        el.textContent = Math.round(end * (1 - (1 - t) ** 3));
+        if (t < 1) requestAnimationFrame(tick);
+      })(start);
+    });
+  }
+
   // -------------------------------------------------- arrastar
   const offstage = (dir) => `translate3d(${dir * (window.innerWidth / 2 + 420)}px, 0, 0) rotate(${dir * 16}deg)`;
   function bindDrag(el) {
     let start = null;
+    const threshold = () => Math.min(110, el.clientWidth * 0.3);
+    // O cartão e os botões reagem juntos ao quanto ele foi puxado (-1 a 1)
+    const pull = (value) => [el, root].forEach((x) => x.style.setProperty("--pull", canPublish ? value : Math.min(0, value)));
+    const drop = () => {
+      el.classList.remove("dragging", "armed");
+      root.style.setProperty("--pull", 0);
+    };
     const reset = () => {
       start = null;
-      el.classList.remove("dragging");
+      drop();
       el.style.transform = "";
-      el.style.setProperty("--pull", 0);
+      pull(0);
     };
     el.addEventListener("pointerdown", (e) => {
       if (locked || e.button || !e.isPrimary || e.target.closest("a, button")) return;
@@ -1839,17 +2104,20 @@ async function renderMatch(view) {
         el.classList.add("dragging");
       }
       el.style.transform = `translate3d(${dx}px, ${dy * 0.15}px, 0) rotate(${dx / 22}deg)`;
-      el.style.setProperty("--pull", Math.max(-1, Math.min(1, dx / 100)));
+      pull(Math.max(-1, Math.min(1, dx / 100)));
+      const armed = Math.abs(dx) > threshold() && (dx < 0 || canPublish);
+      if (armed && !el.classList.contains("armed")) buzz(8);
+      el.classList.toggle("armed", armed); // soltar aqui já decide
     });
     el.addEventListener("pointerup", (e) => {
       if (!start) return;
       const { moved, x, t } = start;
       const dx = e.clientX - x;
       const fast = Math.abs(dx) > 40 && Math.abs(dx) / (e.timeStamp - t || 1) > 0.6;
-      const far = Math.abs(dx) > Math.min(110, el.clientWidth * 0.3);
-      if (moved && (fast || far)) {
+      const far = Math.abs(dx) > threshold();
+      if (moved && (fast || far) && (dx < 0 || canPublish)) {
         start = null;
-        el.classList.remove("dragging");
+        drop();
         return decide(dx < 0 ? "archive" : "publish");
       }
       reset();
@@ -1868,7 +2136,8 @@ async function renderMatch(view) {
 
   // -------------------------------------------------- decisões
   async function decide(action) {
-    if (locked || (action !== "undo" && !queue.length)) return;
+    if (locked || (action !== "undo" && !queue.length) || (action === "publish" && !canPublish)) return;
+    unlockSound();
     locked = true;
     try {
       if (action === "undo") return await undo();
@@ -1879,6 +2148,7 @@ async function renderMatch(view) {
         cards.delete(job.id);
         queue.push(queue.shift());
         undoStack.push({ type: "later", job });
+        play("later");
         return layout();
       }
       if (action === "publish") {
@@ -1886,6 +2156,14 @@ async function renderMatch(view) {
         openMatchPublish(job, {
           onDone: () => {
             tally.published += 1;
+            decided.add(job.id);
+            remove(job);
+            reward("publish");
+            layout();
+            refreshReviewBadge();
+          },
+          onGone: () => {
+            decided.add(job.id);
             remove(job);
             layout();
             refreshReviewBadge();
@@ -1904,9 +2182,11 @@ async function renderMatch(view) {
       remove(job);
       const entry = { type: "archive", job };
       undoStack.push(entry);
+      decided.add(job.id);
       tally.archived += 1;
+      reward("archive");
       layout();
-      entry.sent = api(`/jobs/${job.id}/status`, { method: "POST", body: { status: "archived" } })
+      entry.sent = api(`/jobs/${job.id}/status`, { method: "POST", body: { status: "archived", via: "match" } })
         .then(() => refreshReviewBadge())
         .catch((err) => {
           toast(err.message, "error");
@@ -1914,7 +2194,11 @@ async function renderMatch(view) {
           if (at < 0 || !root.isConnected) return;
           undoStack.splice(at, 1);
           tally.archived -= 1;
-          queue.unshift(job);
+          unreward();
+          if (!err.data?.reviewed) {
+            decided.delete(job.id);
+            queue.unshift(job);
+          }
           layout(-1);
         });
     } finally {
@@ -1936,8 +2220,11 @@ async function renderMatch(view) {
         return toast(err.message, "error");
       }
       tally.archived -= 1;
+      decided.delete(last.job.id);
+      unreward();
       refreshReviewBadge();
     }
+    play("undo");
     remove(last.job);
     queue.unshift(last.job);
     layout(last.type === "archive" ? -1 : 0);
@@ -1972,9 +2259,24 @@ async function renderMatch(view) {
       pollTexts();
     }, 3000);
   }
+  /** Vagas que chegaram ou que outra pessoa revisou, sem mexer no cartão que está na tela. */
+  async function refresh() {
+    const busy = () => !root.isConnected || locked || $("#modal-root").children.length || $(".dragging", deck);
+    if (busy()) return;
+    const jobs = (await fetchQueue()).filter((j) => !decided.has(j.id));
+    if (busy()) return;
+    const ids = new Set(jobs.map((j) => j.id));
+    const known = new Set(queue.map((j) => j.id));
+    const fresh = jobs.filter((j) => !known.has(j.id) && !decided.has(j.id));
+    if (!fresh.length && queue.every((j) => ids.has(j.id))) return;
+    queue = [...queue.filter((j) => ids.has(j.id)), ...fresh];
+    layout();
+    loadTags().catch(() => {});
+  }
   async function reload() {
-    const [jobs] = await Promise.all([fetchQueue(), loadTags()]);
+    const [found] = await Promise.all([fetchQueue(), loadTags()]);
     if (!root.isConnected) return;
+    const jobs = found.filter((j) => !decided.has(j.id));
     // Mantém a ordem atual e acrescenta no fim o que chegou depois
     const byId = new Map(jobs.map((j) => [j.id, j]));
     const kept = queue.filter((j) => byId.has(j.id)).map((j) => byId.get(j.id));
@@ -1986,13 +2288,19 @@ async function renderMatch(view) {
     layout();
   }
   view._reload = () => reload().catch((err) => toast(err.message, "error"));
-  await loadTags();
+  view._refresh = () => refresh().catch(() => {});
+  const poll = setInterval(() => {
+    if (!root.isConnected) clearInterval(poll);
+    else if (!document.hidden) view._refresh();
+  }, 60_000);
+  await Promise.all([loadTags(), loadStats()]);
   $("#m-tag", view).onchange = (e) => {
     filter.tag = e.target.value;
     queue = [];
     view._reload();
   };
   await reload();
+  offerPush().catch(() => {});
 }
 
 /** Horários rápidos do Match: agora, em 1 hora e os quatro próximos horários fixos. date: null = agora. */
@@ -2017,7 +2325,7 @@ function whenPresets() {
 }
 
 /** Aprovar e publicar no Match: texto e dados são opcionais; quando e onde são obrigatórios. */
-function openMatchPublish(job, { onDone, onCancel }) {
+function openMatchPublish(job, { onDone, onCancel, onGone }) {
   const original = {
     title: job.title,
     company: job.company || "",
@@ -2044,7 +2352,7 @@ function openMatchPublish(job, { onDone, onCancel }) {
         <div class="mp-fields">
           <div class="field"><div class="row"><label for="mp-text">Texto da publicação</label><span class="spacer"></span><span class="small muted" id="mp-chars"></span></div>
             <textarea id="mp-text" rows="10"></textarea>
-            <div class="row mp-tools"><button type="button" class="btn ai sm" id="mp-ai">${icon("sparkles")}Refazer com IA</button>
+            <div class="row mp-tools"><button type="button" class="btn ai sm" ${need("ia")} id="mp-ai">${icon("sparkles")}Refazer com IA</button>
               <button type="button" class="btn ghost sm" id="mp-original">${icon("undo")}Texto original</button></div></div>
           <div class="field"><label for="mp-job">Título / cargo</label><input id="mp-job" type="text" value="${esc(draft.title)}"></div>
           <div class="grid-2">
@@ -2056,7 +2364,7 @@ function openMatchPublish(job, { onDone, onCancel }) {
           <div class="label" style="margin-bottom:6px">Imagem</div>
           <div class="row mp-image"><input type="file" id="mp-file" accept="image/*" hidden>
             <button type="button" class="btn secondary sm" data-upload>${icon("upload")}<span id="mp-pick"></span></button>
-            <button type="button" class="btn secondary sm" data-art>${icon("sparkles")}Gerar arte com IA</button></div>
+            <button type="button" class="btn secondary sm" ${need("ia")} data-art>${icon("sparkles")}Gerar arte com IA</button></div>
           <button type="button" class="link-btn" id="mp-full">Abrir o editor completo</button>
         </div>
       </details>
@@ -2195,10 +2503,10 @@ function openMatchPublish(job, { onDone, onCancel }) {
         ? `<div class="mp-list">${dest.groups.map((g) => `
             <label class="mp-row"><input type="checkbox" data-group="${esc(g.jid)}" ${chosen.groups.has(g.jid) ? "checked" : ""}>
               <span class="mp-ico zap">${icon("groups")}</span><span class="mp-name"><strong>${esc(g.name)}</strong>${why(g, false)}</span><span class="mp-check">${icon("check")}</span></label>`).join("")}</div>
-          <p class="small muted" style="margin:8px 0 12px">Falta algum grupo? Ligue <strong>Vagas</strong> nele em <a href="#/grupos">Grupos do WhatsApp</a>.</p>`
+          <p class="small muted" ${need("grupos.editar")} style="margin:8px 0 12px">Falta algum grupo? Ligue <strong>Vagas</strong> nele em <a href="#/grupos">Grupos do WhatsApp</a>.</p>`
         : `<div class="mp-note warn">Nenhum grupo do WhatsApp ativo para vagas. <a href="#/grupos">Ativar grupos</a></div>`}
       ${!dest.accounts.length ? "" : !draft.image
-        ? `<div class="mp-note">O Instagram exige imagem. <span class="row"><button type="button" class="btn secondary sm" data-upload>${icon("upload")}Enviar imagem</button><button type="button" class="btn secondary sm" data-art>${icon("sparkles")}Gerar arte com IA</button></span></div>`
+        ? `<div class="mp-note">O Instagram exige imagem. <span class="row"><button type="button" class="btn secondary sm" data-upload>${icon("upload")}Enviar imagem</button><button type="button" class="btn secondary sm" ${need("ia")} data-art>${icon("sparkles")}Gerar arte com IA</button></span></div>`
         : `<div class="mp-list">${dest.accounts.map((a) => `
             <div class="mp-row ig"><span class="mp-ico insta">${icon("instagram")}</span><span class="mp-name"><strong>@${esc(a.username)}</strong>${why(a, a.selected)}</span>
               <span class="chips">${Object.entries(IG_FORMATS).map(([x, l]) => `<label class="chip"><input type="checkbox" data-ig="${esc(a.id)}:${x}" ${chosen.ig.has(`${a.id}:${x}`) ? "checked" : ""}><span>${l}</span></label>`).join("")}</span></div>`).join("")}</div>`}
@@ -2245,13 +2553,21 @@ function openMatchPublish(job, { onDone, onCancel }) {
     go.disabled = Boolean(missing);
     go.innerHTML = missing ? esc(missing) : date ? `${icon("calendar")}Agendar em ${where} · ${day}` : `${icon("send")}Publicar agora em ${where}`;
   }
+  // Outra pessoa decidiu esta vaga enquanto a folha estava aberta: ela sai da fila
+  const gone = (err) => {
+    if (err.data?.reviewed) {
+      m.close(true);
+      onGone();
+    }
+    throw err;
+  };
   f("#mp-go").onclick = (e) =>
     withBusy(e.currentTarget, async () => {
       const { groups, ig } = targets();
       const date = whenDate();
       // As edições são salvas primeiro; a aprovação acontece junto com a publicação, então um erro não deixa a vaga pela metade.
       if (Object.keys(original).some((k) => draft[k] !== original[k])) {
-        await api(`/jobs/${job.id}`, { method: "PUT", body: { ...draft, status: "review" } });
+        await api(`/jobs/${job.id}`, { method: "PUT", body: { ...draft, status: "review", via: "match" } }).catch(gone);
         Object.assign(original, draft);
       }
       await api("/posts", {
@@ -2264,7 +2580,7 @@ function openMatchPublish(job, { onDone, onCancel }) {
           instagram: ig.map((key) => ({ account_id: key.slice(0, key.lastIndexOf(":")), format: key.slice(key.lastIndexOf(":") + 1) })),
           scheduled_at: date ? date.toISOString() : null,
         },
-      });
+      }).catch(gone);
       m.close(true);
       toast(date ? `Agendada para ${fmtDate(date)}.` : "Publicando. Acompanhe no histórico.", "success");
       onDone();
@@ -2371,7 +2687,7 @@ async function openPublish({ jobId, post }) {
             <textarea id="ptext" rows="11">${esc(draft.text)}</textarea>
             <span class="hint">As alterações valem para este envio.${footer ? (isOffer ? " O aviso de link de afiliado é adicionado automaticamente." : " O rodapé padrão do WhatsApp é adicionado automaticamente.") : ""}${isOffer && settings[job?.offer?.platform === "lomadee" ? "lomadee_track_groups" : "shopee_track_groups"]?.value === "1" ? " Cada grupo recebe um link com rastreio próprio." : ""}</span>
           </div>
-          ${!editing ? `<label class="check" style="margin-bottom:14px"><input type="checkbox" id="save-text"> Salvar este texto também na biblioteca</label>` : ""}
+          ${!editing && canEdit(areaOf(job)) ? `<label class="check" style="margin-bottom:14px"><input type="checkbox" id="save-text"> Salvar este texto também na biblioteca</label>` : ""}
           ${draft.image ? `<label class="check" style="margin-bottom:18px"><input type="checkbox" id="send-image" ${draft.sendImage ? "checked" : ""}> Enviar com a imagem no WhatsApp</label>` : `<p class="small muted" style="margin-top:0">Sem imagem: no WhatsApp vai só o texto, e o Instagram fica indisponível.</p>`}
 
           <div class="label" style="margin-bottom:8px">Quando publicar?</div>
@@ -2389,7 +2705,7 @@ async function openPublish({ jobId, post }) {
             ? `<div class="group-picker">${choices.map((g) => `
                 <label><input type="checkbox" data-wa value="${esc(g.jid)}" ${selected.has(g.jid) ? "checked" : ""}>
                 <span style="flex:1">${esc(g.name)}</span>${groupTags(g)}${g.size ? `<span class="small muted members">${fmtInt(g.size)} membros</span>` : ""}</label>`).join("")}</div>
-              ${isOffer && !groups.some((g) => g.offers_enabled) ? `<p class="small muted" style="margin:6px 0 0">Dica: marque os grupos de achadinhos em <a href="#/grupos" data-close>Grupos do WhatsApp</a> para eles virem selecionados.</p>` : `<p class="small muted" style="margin:6px 0 0">Falta algum grupo? Ligue-o em <a href="#/grupos" data-close>Grupos do WhatsApp</a>.</p>`}`
+              ${isOffer && !groups.some((g) => g.offers_enabled) ? `<p class="small muted" ${need("grupos.editar")} style="margin:6px 0 0">Dica: marque os grupos de achadinhos em <a href="#/grupos" data-close>Grupos do WhatsApp</a> para eles virem selecionados.</p>` : `<p class="small muted" ${need("grupos.editar")} style="margin:6px 0 0">Falta algum grupo? Ligue-o em <a href="#/grupos" data-close>Grupos do WhatsApp</a>.</p>`}`
             : `<div class="notice warn">Nenhum grupo ativo. <a href="#/grupos" data-close>Sincronize e ative os grupos</a> para publicar no WhatsApp.</div>`}
 
           <div class="dest-head" style="margin-top:18px"><span class="label">${icon("instagram")}Instagram</span></div>
@@ -2574,13 +2890,13 @@ function postRow(p, history) {
       </div>
       <div class="post-actions">
         ${p.status === "scheduled" ? `
-          <button class="btn soft sm" data-act="now" data-id="${p.id}">${icon("zap")}Enviar agora</button>
-          <button class="btn secondary sm" data-act="date" data-id="${p.id}" title="Alterar data" aria-label="Alterar data">${icon("calendar")}<span>Alterar data</span></button>
-          <button class="btn secondary sm" data-act="edit" data-id="${p.id}" title="Editar envio" aria-label="Editar envio">${icon("edit")}<span>Editar envio</span></button>
-          <button class="btn danger sm" data-act="cancel" data-id="${p.id}" title="Cancelar envio" aria-label="Cancelar envio">${icon("x")}<span>Cancelar</span></button>` : ""}
-        ${["failed", "partial"].includes(p.status) ? `<button class="btn soft sm" data-act="retry" data-id="${p.id}">${icon("refresh")}Reenviar falhas</button>` : ""}
-        ${history && p.job_id ? `<button class="btn secondary sm" data-act="again" data-id="${p.id}">${icon("send")}Publicar de novo</button>` : ""}
-        ${history ? `<button class="btn ghost sm" data-act="delete" data-id="${p.id}">${icon("trash")}Remover</button>` : ""}
+          <button class="btn soft sm" ${need("envios.editar", "publicar")} data-act="now" data-id="${p.id}">${icon("zap")}Enviar agora</button>
+          <button class="btn secondary sm" ${need("envios.editar", "publicar")} data-act="date" data-id="${p.id}" title="Alterar data" aria-label="Alterar data">${icon("calendar")}<span>Alterar data</span></button>
+          <button class="btn secondary sm" ${need("envios.editar", "publicar")} data-act="edit" data-id="${p.id}" title="Editar envio" aria-label="Editar envio">${icon("edit")}<span>Editar envio</span></button>
+          <button class="btn danger sm" ${need("envios.editar")} data-act="cancel" data-id="${p.id}" title="Cancelar envio" aria-label="Cancelar envio">${icon("x")}<span>Cancelar</span></button>` : ""}
+        ${["failed", "partial"].includes(p.status) ? `<button class="btn soft sm" ${need("envios.editar", "publicar")} data-act="retry" data-id="${p.id}">${icon("refresh")}Reenviar falhas</button>` : ""}
+        ${history && p.job_id ? `<button class="btn secondary sm" ${need("publicar")} data-act="again" data-id="${p.id}">${icon("send")}Publicar de novo</button>` : ""}
+        ${history ? `<button class="btn ghost sm" ${need("envios.editar", "excluir")} data-act="delete" data-id="${p.id}">${icon("trash")}Remover</button>` : ""}
       </div>
     </article>`;
 }
@@ -2594,7 +2910,7 @@ async function renderPostList(view, history) {
     if (!posts.length) {
       view.innerHTML = `<div class="card empty">${icon(history ? "history" : "clock")}<h3>${history ? "Nenhum envio ainda" : "Nada agendado"}</h3>
         <p>${history ? "As publicações enviadas aparecerão aqui." : "Abra a biblioteca (vagas ou outros posts) e clique em Publicar para agendar."}</p>
-        ${history ? "" : `<a class="btn" href="#/vagas">${icon("library")}Ir para a biblioteca</a>`}</div>`;
+        ${history ? "" : `<a class="btn" ${need("vagas.ver")} href="#/vagas">${icon("library")}Ir para a biblioteca</a>`}</div>`;
     } else {
       view.innerHTML = `<div class="posts">${posts.map((p) => postRow(p, history)).join("")}</div>`;
     }
@@ -2668,12 +2984,14 @@ const moneyInput = (v) => (v == null || v === "" ? "" : Number(v).toFixed(2).rep
 async function renderOffers(view) {
   view._reload = null;
   const [status, s] = await Promise.all([api("/offers/status"), loadSettings(true)]);
+  if (!can("achadinhos.editar") && ["buscar"].includes(offerState.tab)) offerState.tab = "ofertas";
+  if (!can("configuracoes.editar") && offerState.tab === "config") offerState.tab = "ofertas";
   const tab = (key, ico, label) => `<button data-oftab="${key}" class="${offerState.tab === key ? "active" : ""}">${smallIcon(ico)} ${label}</button>`;
   view.innerHTML = `
     <div class="toolbar">
-      <div class="tabs page-tabs">${tab("ofertas", "bag", "Ofertas")}${tab("prontos", "sparkles", `Posts prontos${status.ready ? ` <span class="tab-count">${status.ready}</span>` : ""}`)}${tab("buscar", "search", "Buscar na Shopee")}${tab("config", "settings", "Configuração")}</div>
+      <div class="tabs page-tabs">${tab("ofertas", "bag", "Ofertas")}${tab("prontos", "sparkles", `Posts prontos${status.ready ? ` <span class="tab-count">${status.ready}</span>` : ""}`)}${can("achadinhos.editar") ? tab("buscar", "search", "Buscar na Shopee") : ""}${can("configuracoes.editar") ? tab("config", "settings", "Configuração") : ""}</div>
     </div>
-    ${offerState.tab !== "config" && ((!status.shopee && !status.lomadee) || !status.groups)
+    ${offerState.tab !== "config" && can("configuracoes.editar") && ((!status.shopee && !status.lomadee) || !status.groups)
       ? `<div class="card card-pad setup-steps">
           <strong>Para começar a divulgar:</strong>
           <span class="${status.shopee || status.lomadee ? "done" : ""}">${icon(status.shopee || status.lomadee ? "checkCircle" : "zap")}${status.shopee || status.lomadee ? `${[status.lomadee && "Lomadee", status.shopee && "Shopee"].filter(Boolean).join(" e ")} conectada${status.shopee && status.lomadee ? "s" : ""}` : `<button class="link-btn" data-goto="config">Conecte a Lomadee ou a Shopee</button>`}</span>
@@ -2705,7 +3023,7 @@ async function renderReadyPosts(box, s, status, reload) {
   if (!status.lomadee) {
     box.innerHTML = `<div class="card empty">${icon("sparkles")}<h3>Conecte a sua Lomadee</h3>
       <p>O painel busca produtos das lojas parceiras e deixa posts prontos para os grupos, com foto, descrição, preço e o seu link de afiliado.</p>
-      <button class="btn" id="go-config">${icon("settings")}Configurar a Lomadee</button></div>`;
+      <button class="btn" id="go-config" ${need("configuracoes.editar")}>${icon("settings")}Configurar a Lomadee</button></div>`;
     $("#go-config", box).onclick = () => {
       offerState.tab = "config";
       reload();
@@ -2719,7 +3037,7 @@ async function renderReadyPosts(box, s, status, reload) {
   const minOptions = [["0", "Todos"], ["10", "10% ou +"], ["20", "20% ou +"], ["30", "30% ou +"], ["50", "50% ou +"]];
   if (!minOptions.some(([val]) => val === form.min)) minOptions.push([form.min, `${form.min}% ou +`]);
   box.innerHTML = `
-    <form class="card card-pad ready-form" id="rd-form">
+    <form class="card card-pad ready-form" ${need("achadinhos.editar")} id="rd-form">
       <div class="field wide"><label for="rd-kw">Temas</label><input id="rd-kw" type="text" value="${esc(form.keywords)}" placeholder="Ex.: air fryer, fone bluetooth, panela" required>
         <span class="hint">Separe por vírgula. O painel alterna entre os temas.</span></div>
       <div class="field"><label for="rd-brand">Loja</label><input id="rd-brand" type="text" value="${esc(form.brand)}" placeholder="Todas"></div>
@@ -2730,7 +3048,7 @@ async function renderReadyPosts(box, s, status, reload) {
     </form>
     <p class="small muted ready-note">${v("lomadee_auto") === "1"
       ? `A fila é reposta toda manhã com os temas da configuração.${refill.error ? ` <span style="color:var(--danger)">Última tentativa: ${esc(refill.error)}</span>` : refill.at ? ` Última reposição ${esc(fmtRelative(refill.at))}${refill.created ? `, com ${refill.created} post(s)` : ""}.${refill.note ? ` ${esc(refill.note)}` : ""}` : ""}`
-      : "Reposição automática desligada."} <button type="button" class="link-btn" id="rd-config">Configurar</button></p>
+      : "Reposição automática desligada."} <button type="button" class="link-btn" ${need("configuracoes.editar")} id="rd-config">Configurar</button></p>
     <div id="rd-list"></div>`;
   const f = (sel) => $(sel, box);
   f("#rd-config").onclick = () => {
@@ -2771,9 +3089,9 @@ function readyCard(j) {
         <div class="commission">${o.commission_rate != null ? `Comissão <strong>${fmtPct(o.commission_rate)}</strong>${o.commission ? ` · ~${fmtBrl(o.commission)} por venda` : ""}` : "Comissão não informada"}</div>
         <div class="small muted">Preço visto ${esc(fmtRelative(o.checked_at || j.created_at))}${o.product_url ? ` · <a href="${esc(o.product_url)}" target="_blank" rel="noopener">Ver na loja</a>` : ""}</div>
         <div class="ready-actions">
-          <button class="btn soft sm" data-ready="publish" data-id="${j.id}">${icon("send")}Publicar</button>
-          <button class="btn secondary sm" data-ready="edit" data-id="${j.id}" title="Editar" aria-label="Editar">${icon("edit")}</button>
-          <button class="btn danger sm" data-ready="discard" data-id="${j.id}" title="Descartar" aria-label="Descartar">${icon("x")}</button>
+          <button class="btn soft sm" ${need("publicar")} data-ready="publish" data-id="${j.id}">${icon("send")}Publicar</button>
+          <button class="btn secondary sm" ${need("achadinhos.editar")} data-ready="edit" data-id="${j.id}" title="Editar" aria-label="Editar">${icon("edit")}</button>
+          <button class="btn danger sm" ${need("achadinhos.editar")} data-ready="discard" data-id="${j.id}" title="Descartar" aria-label="Descartar">${icon("x")}</button>
         </div>
       </div>
     </article>`;
@@ -2808,7 +3126,7 @@ async function renderOfferSearch(box, status) {
   if (!status.shopee) {
     box.innerHTML = `<div class="card empty">${icon("search")}<h3>Busca indisponível</h3>
       <p>Para buscar produtos e gerar links de afiliado automaticamente, conecte a API de afiliados da Shopee na aba Configuração.</p>
-      <button class="btn" id="go-config">${icon("settings")}Configurar a Shopee</button></div>`;
+      <button class="btn" id="go-config" ${need("configuracoes.editar")}>${icon("settings")}Configurar a Shopee</button></div>`;
     $("#go-config", box).onclick = () => {
       offerState.tab = "config";
       renderOffers($("#view"));
@@ -3271,7 +3589,7 @@ async function renderGroups(view) {
   view.innerHTML = `
     <div class="toolbar">
       <p class="muted" style="margin:0;flex:1;min-width:240px">Grupos novos aparecem aqui sozinhos em até 30 minutos, ou na hora com Sincronizar. Escolha o que cada um recebe: <strong>vagas e posts</strong>, <strong>achadinhos</strong> ou os dois.</p>
-      <button class="btn" id="sync">${icon("refresh")}Sincronizar grupos</button>
+      <button class="btn" id="sync" ${need("grupos.editar")}>${icon("refresh")}Sincronizar grupos</button>
     </div>
     <div class="card" id="glist"><div class="card-pad muted">Carregando…</div></div>`;
   const render = (groups) => {
@@ -3284,11 +3602,11 @@ async function renderGroups(view) {
       <div class="list-item group-item">
         <div class="avatar">${esc((g.name || "?").trim().charAt(0).toUpperCase())}</div>
         <div class="grow"><div class="title">${esc(g.name)}</div><div class="small muted">${g.size ? `${fmtInt(g.size)} membros` : ""}<span class="group-id">${g.size ? " · " : ""}${esc(g.jid)}</span></div>
-          ${g.enabled ? `<div class="src-tags">${g.tags ? g.tags.split(",").map((t) => tagChip(t)).join("") : `<span class="small muted">Vem desmarcado ao publicar</span>`}<button type="button" class="link-btn small" data-gtags="${esc(g.jid)}">${g.tags ? "Editar tags" : "Escolher tags"}</button></div>` : ""}</div>
-        <button class="btn ghost sm" data-test="${esc(g.jid)}" title="Enviar mensagem de teste">Testar</button>
+          ${g.enabled ? `<div class="src-tags">${g.tags ? g.tags.split(",").map((t) => tagChip(t)).join("") : `<span class="small muted">Vem desmarcado ao publicar</span>`}<button type="button" class="link-btn small" ${need("grupos.editar")} data-gtags="${esc(g.jid)}">${g.tags ? "Editar tags" : "Escolher tags"}</button></div>` : ""}</div>
+        <button class="btn ghost sm" ${need("grupos.editar", "publicar")} data-test="${esc(g.jid)}" title="Enviar mensagem de teste">Testar</button>
         <div class="group-flags">
-          <label class="flag" title="Recebe vagas e outros posts"><span>Vagas</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="enabled" ${g.enabled ? "checked" : ""}><span></span></span></label>
-          <label class="flag" title="Recebe achadinhos (ofertas de afiliados)"><span>Achadinhos</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="offers_enabled" ${g.offers_enabled ? "checked" : ""}><span></span></span></label>
+          <label class="flag" title="Recebe vagas e outros posts"><span>Vagas</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="enabled" ${g.enabled ? "checked" : ""} ${can("grupos.editar") ? "" : "disabled"}><span></span></span></label>
+          <label class="flag" title="Recebe achadinhos (ofertas de afiliados)"><span>Achadinhos</span><span class="switch"><input type="checkbox" data-jid="${esc(g.jid)}" data-flag="offers_enabled" ${g.offers_enabled ? "checked" : ""} ${can("grupos.editar") ? "" : "disabled"}><span></span></span></label>
         </div>
       </div>`).join("")}</div>`;
     $$("[data-jid]", box).forEach((c) => (c.onchange = async () => {
@@ -3414,14 +3732,6 @@ async function renderSettings(view) {
           <label class="check"><input type="checkbox" id="s-append_footer" ${s.append_footer.value === "1" ? "checked" : ""}> Adicionar o rodapé automaticamente nas vagas</label>
           <p class="small muted" style="margin:4px 0 0 26px">Vale só para as vagas. Outros posts vão sem rodapé, e os achadinhos usam o aviso próprio.</p>
         </section>
-
-        <section class="card card-pad">
-          <h2>Minha senha</h2>
-          <p>Altere a senha do seu acesso.</p>
-          <div class="field"><label for="cur-pass">Senha atual</label><input id="cur-pass" type="password" autocomplete="current-password"></div>
-          <div class="field"><label for="new-pass">Nova senha</label><input id="new-pass" type="password" autocomplete="new-password" minlength="8"></div>
-          <button type="button" class="btn secondary sm" id="change-pass">Alterar senha</button>
-        </section>
       </div>
       <div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn" type="submit">${icon("check")}Salvar configurações</button></div>
     </form>`;
@@ -3496,12 +3806,6 @@ async function renderSettings(view) {
       : w.sameNumber ? "Este é o mesmo número que publica. Prefira outro número."
       : `Ativo. Última verificação: ${fmtDate(w.checkedAt)}.`;
   }).catch(() => {});
-  $("#change-pass", view).onclick = (e) =>
-    withBusy(e.currentTarget, async () => {
-      await api("/me/password", { method: "PUT", body: { current: $("#cur-pass", view).value, password: $("#new-pass", view).value } });
-      $("#cur-pass", view).value = $("#new-pass", view).value = "";
-      toast("Senha alterada.", "success");
-    });
 }
 
 // ------------------------------------------------------------------ instagram
@@ -3550,7 +3854,7 @@ async function renderIgPublish(view, data, s, reload) {
       <section class="card">
         <div class="card-pad" style="padding-bottom:10px">
           <div class="section-title" style="margin-bottom:6px"><h2>Contas para publicar</h2>
-            <button class="btn secondary sm" id="acc-sync" ${data.hasToken ? "" : "disabled"}>${icon("refresh")}Atualizar contas</button></div>
+            <button class="btn secondary sm" ${need("instagram.editar")} id="acc-sync" ${data.hasToken ? "" : "disabled"}>${icon("refresh")}Atualizar contas</button></div>
           <p class="muted small" style="margin:0 0 6px">Contas profissionais do Instagram ligadas às Páginas do seu token. Ative as que podem receber publicações; elas aparecem no botão <strong>Publicar</strong> de vagas e posts, com Feed, Story e Reels.</p>
         </div>
         <div class="list">${data.accounts.length ? data.accounts.map((a) => `
@@ -3562,12 +3866,12 @@ async function renderIgPublish(view, data, s, reload) {
               <div class="small muted" data-quota-out="${esc(a.id)}"></div>
             </div>
             <button class="btn ghost sm" data-quota="${esc(a.id)}" title="Ver o limite de publicações (100 a cada 24h)">Limite</button>
-            <button class="btn secondary sm" data-auto="${esc(a.id)}">${icon("bolt")}Automação</button>
-            <label class="switch" title="Disponível para publicação"><input type="checkbox" data-acc="${esc(a.id)}" ${a.enabled ? "checked" : ""}><span></span></label>
+            <button class="btn secondary sm" ${need("instagram.editar")} data-auto="${esc(a.id)}">${icon("bolt")}Automação</button>
+            <label class="switch" title="Disponível para publicação"><input type="checkbox" data-acc="${esc(a.id)}" ${a.enabled ? "checked" : ""} ${can("instagram.editar") ? "" : "disabled"}><span></span></label>
           </div>`).join("") : `<div class="empty" style="padding:28px">${icon("instagram")}<h3>Nenhuma conta carregada</h3><p>Salve o token da Meta e clique em <strong>Atualizar contas</strong>. A conta precisa ser Comercial ou Criador e estar ligada a uma Página do Facebook.</p></div>`}</div>
       </section>
 
-      <section class="card card-pad">
+      <section class="card card-pad" ${need("configuracoes.editar")}>
         <h2 style="font-size:16px;margin-bottom:4px">Configurações de publicação</h2>
         <p class="muted small" style="margin:0 0 14px">A Meta baixa as imagens e vídeos direto deste sistema, por isso ele precisa de um endereço público com https.</p>
         <form id="pub-settings">
@@ -3730,9 +4034,9 @@ async function renderIgImport(view, data, s, reload) {
       <section class="card">
         <div class="card-pad" style="padding-bottom:10px">
           <div class="section-title" style="margin-bottom:6px"><h2>Perfis acompanhados</h2>
-            <button class="btn secondary sm" id="sync-all" ${data.configured && data.sources.length ? "" : "disabled"}>${icon("refresh")}Sincronizar todos</button></div>
+            <button class="btn secondary sm" ${need("instagram.editar")} id="sync-all" ${data.configured && data.sources.length ? "" : "disabled"}>${icon("refresh")}Sincronizar todos</button></div>
           <p class="muted small" style="margin:0 0 14px">Publicações novas do feed destes perfis entram na biblioteca em <strong>Para revisar</strong>, a cada ${data.status.intervalMinutes} minutos. O mesmo post nunca entra duas vezes; legendas idênticas são ignoradas e artes muito parecidas entram com aviso de possível duplicata.</p>
-          <form id="add-source" class="row">
+          <form id="add-source" class="row" ${need("instagram.editar")}>
             <input type="text" name="username" placeholder="@perfil ou link do Instagram" style="flex:1;min-width:180px" required>
             <input type="text" name="tags" placeholder="Tags (opcional, ex.: CG)" list="tag-names" style="width:190px" autocomplete="off">
             <datalist id="tag-names">${data.tags.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist>
@@ -3745,7 +4049,7 @@ async function renderIgImport(view, data, s, reload) {
             ${data.tags.map((t) => `<button type="button" class="tag-chip pick ${igTagFilter === String(t.id) ? "on" : ""}" data-sfilter="${t.id}">${icon("tag")}${esc(t.name)} <b>${t.sources}</b></button>`).join("")}
             ${data.tags.length ? `<button type="button" class="tag-chip pick ${igTagFilter === "none" ? "on" : ""}" data-sfilter="none">Sem tag <b>${data.sources.filter((x) => !x.tags.length).length}</b></button>` : ""}
           </div>
-          <div class="bulk-bar" id="bulk-bar" hidden>
+          <div class="bulk-bar" ${need("instagram.editar")} id="bulk-bar" hidden>
             <label class="check"><input type="checkbox" id="sel-all"> <span id="sel-count">0 selecionado(s)</span></label>
             <div class="row" style="gap:6px;margin-left:auto">
               <button type="button" class="btn sm" id="bulk-add">${icon("tag")}Adicionar tag</button>
@@ -3756,21 +4060,21 @@ async function renderIgImport(view, data, s, reload) {
         </div>
         <div class="list" id="sources">${data.sources.length ? data.sources.map((src) => `
           <div class="list-item src-item" data-src-row="${src.id}" data-src-tags="${src.tags.map((t) => t.id).join(",")}">
-            <input type="checkbox" class="src-sel" data-select="${src.id}" aria-label="Selecionar @${esc(src.username)}" title="Selecionar para aplicar tags em vários perfis">
+            <input type="checkbox" class="src-sel" ${need("instagram.editar")} data-select="${src.id}" aria-label="Selecionar @${esc(src.username)}" title="Selecionar para aplicar tags em vários perfis">
             <div class="avatar ig">${icon("instagram")}</div>
             <div class="grow">
               <div class="title"><a href="https://instagram.com/${esc(src.username)}" target="_blank" rel="noopener">@${esc(src.username)}</a>${src.name ? ` <span class="muted small" style="font-weight:500">${esc(src.name)}</span>` : ""}</div>
               <div class="small muted">${src.last_sync_at ? `Sincronizado ${esc(fmtRelative(src.last_sync_at))}` : "Ainda não sincronizado"} · ${src.imported} importada(s)${src.duplicates ? ` · ${src.duplicates} duplicada(s) ignorada(s)` : ""}</div>
-              <div class="src-tags">${src.tags.map((t) => tagChip(t)).join("")}<button type="button" class="link-btn small" data-tags="${src.id}">${src.tags.length ? "Editar tags" : `${icon("plus").replace("<svg", '<svg width="12" height="12"')}Adicionar tag`}</button></div>
+              <div class="src-tags">${src.tags.map((t) => tagChip(t)).join("")}<button type="button" class="link-btn small" ${need("instagram.editar")} data-tags="${src.id}">${src.tags.length ? "Editar tags" : `${icon("plus").replace("<svg", '<svg width="12" height="12"')}Adicionar tag`}</button></div>
               ${src.last_error ? `<div class="target-error">${esc(src.last_error)}</div>` : ""}
             </div>
-            <button class="btn ghost sm" data-sync="${src.id}" title="Sincronizar agora" ${data.configured ? "" : "disabled"}>${icon("refresh")}</button>
-            <label class="switch" title="Importação ativa"><input type="checkbox" data-toggle="${src.id}" ${src.enabled ? "checked" : ""}><span></span></label>
-            <button class="btn ghost sm" data-remove="${src.id}" data-name="${esc(src.username)}" title="Remover">${icon("trash")}</button>
+            <button class="btn ghost sm" ${need("instagram.editar")} data-sync="${src.id}" title="Sincronizar agora" ${data.configured ? "" : "disabled"}>${icon("refresh")}</button>
+            <label class="switch" title="Importação ativa"><input type="checkbox" data-toggle="${src.id}" ${src.enabled ? "checked" : ""} ${can("instagram.editar") ? "" : "disabled"}><span></span></label>
+            <button class="btn ghost sm" ${need("instagram.editar", "excluir")} data-remove="${src.id}" data-name="${esc(src.username)}" title="Remover">${icon("trash")}</button>
           </div>`).join("") : `<div class="empty" style="padding:28px">${icon("instagram")}<h3>Nenhum perfil cadastrado</h3><p>Adicione os @ das páginas de vagas que você quer acompanhar. Elas precisam ser contas Comerciais ou de Criador.</p></div>`}</div>
       </section>
 
-      <section class="card card-pad">
+      <section class="card card-pad" ${need("configuracoes.editar")}>
         <h2 style="font-size:16px;margin-bottom:4px">Conexão com a Meta</h2>
         <p class="muted small" style="margin:0 0 14px">A leitura usa a API oficial (Business Discovery) através da <strong>sua</strong> conta comercial do Instagram.</p>
         <form id="ig-settings">
@@ -4098,7 +4402,7 @@ async function renderTemplates(view) {
     <div class="toolbar">
       <div class="tabs">${tab("image", "Imagens")}${tab("text", "Descrições")}</div>
       <span class="spacer"></span>
-      <button class="btn" id="tpl-new">${icon("plus")}Novo modelo de ${tplTab === "image" ? "imagem" : "descrição"}</button>
+      <button class="btn" id="tpl-new" ${need("modelos.editar")}>${icon("plus")}Novo modelo de ${tplTab === "image" ? "imagem" : "descrição"}</button>
     </div>
     <p class="muted small" style="margin:-6px 0 16px">${tplTab === "image"
       ? "Salve prompts com o seu padrão visual. No editor da vaga, escolha o modelo em <strong>Gerar imagem com IA</strong>: a IA lê o texto da vaga, preenche os campos do modelo e cria a arte com o gerador escolhido. Você pode anexar uma arte de referência para a IA seguir o estilo."
@@ -4106,7 +4410,7 @@ async function renderTemplates(view) {
     ${missing.length ? `<div class="notice warn"><strong>Falta a chave da ${missing.join(" e da ")}</strong> em <a href="#/configuracoes">Configurações</a> para gerar imagens com estes modelos.</div>` : ""}
     ${list.length ? `<div class="tpl-grid">${list.map((t) => tplCard(t, settings)).join("")}</div>` : `<div class="card empty">${icon(tplTab === "image" ? "image" : "sparkles")}<h3>Nenhum modelo de ${tplTab === "image" ? "imagem" : "descrição"}</h3>
       <p>${tplTab === "image" ? "Crie um modelo para gerar as artes das vagas sempre no mesmo padrão." : "Crie um modelo para as descrições saírem sempre com a mesma estrutura e tom."}</p>
-      <button class="btn" id="tpl-empty">${icon("plus")}Criar modelo</button></div>`}`;
+      <button class="btn" id="tpl-empty" ${need("modelos.editar")}>${icon("plus")}Criar modelo</button></div>`}`;
 
   const reload = () => renderTemplates(view);
   $$("[data-ttab]", view).forEach((b) => (b.onclick = () => { tplTab = b.dataset.ttab; reload(); }));
@@ -4153,11 +4457,11 @@ function tplCard(t, settings) {
       <p class="tpl-prompt">${esc(t.prompt)}</p>
     </div>
     <div class="tpl-foot">
-      <button class="btn secondary sm" data-tpl="edit" data-id="${t.id}">${icon("edit")}Editar</button>
-      <button class="btn ghost sm" data-tpl="default" data-id="${t.id}" title="${t.is_default ? "Deixar de usar como padrão" : `Pré-selecionar este modelo no editor de ${TPL_KIND_LABEL[t.kind].toLowerCase()}`}">${t.is_default ? "Tirar padrão" : "Tornar padrão"}</button>
+      <button class="btn secondary sm" ${need("modelos.editar")} data-tpl="edit" data-id="${t.id}">${icon("edit")}Editar</button>
+      <button class="btn ghost sm" ${need("modelos.editar")} data-tpl="default" data-id="${t.id}" title="${t.is_default ? "Deixar de usar como padrão" : `Pré-selecionar este modelo no editor de ${TPL_KIND_LABEL[t.kind].toLowerCase()}`}">${t.is_default ? "Tirar padrão" : "Tornar padrão"}</button>
       <span class="spacer"></span>
-      <button class="btn ghost sm" data-tpl="copy" data-id="${t.id}" title="Criar uma cópia para variar o modelo">Duplicar</button>
-      <button class="btn ghost sm" data-tpl="delete" data-id="${t.id}" title="Excluir">${icon("trash")}</button>
+      <button class="btn ghost sm" ${need("modelos.editar")} data-tpl="copy" data-id="${t.id}" title="Criar uma cópia para variar o modelo">Duplicar</button>
+      <button class="btn ghost sm" ${need("modelos.editar", "excluir")} data-tpl="delete" data-id="${t.id}" title="Excluir">${icon("trash")}</button>
     </div>
   </article>`;
 }
@@ -4326,7 +4630,7 @@ async function renderCosts(view) {
         ${table(c.byOperation, "Uso", (r) => esc(r.label))}</section>
       <section class="card"><div class="card-pad" style="padding-bottom:6px"><h2 style="font-size:16px">Por modelo</h2></div>
         ${table(c.byModel, "Modelo", (r) => `<span class="nowrap">${esc(r.model)}</span><span class="sub">${{ anthropic: "Anthropic", openai: "OpenAI", openrouter: "OpenRouter" }[r.provider] || esc(r.provider)}</span>`)}
-        ${c.byAdmin.length ? `<div class="card-pad small muted" style="border-top:1px solid var(--border)">Por administrador: ${c.byAdmin.map((a) => `${esc(a.name)} ${fmtUsd(a.cost)}`).join(" · ")}</div>` : ""}</section>
+        ${c.byAdmin.length ? `<div class="card-pad small muted" style="border-top:1px solid var(--border)">Por usuário: ${c.byAdmin.map((a) => `${esc(a.name)} ${fmtUsd(a.cost)}`).join(" · ")}</div>` : ""}</section>
     </div>
 
     <section class="card" style="margin-top:20px">
@@ -4354,47 +4658,334 @@ async function renderCosts(view) {
     });
 }
 
-// ------------------------------------------------------------------ administradores
-async function renderAdmins(view) {
-  const admins = await api("/admins");
+// ------------------------------------------------------------------ usuários e cargos
+let usersTab = "usuarios";
+
+/** Resumo de um acesso em uma linha: o que edita, o que só vê e o que pode fazer. */
+function accessSummary({ sections, resources }, permissions) {
+  const has = (key) => permissions.includes(key);
+  const edits = sections.filter((s) => has(`${s.key}.editar`) || has(`${s.key}.usar`)).map((s) => s.label);
+  const views = sections.filter((s) => has(`${s.key}.ver`) && !has(`${s.key}.editar`)).map((s) => s.label);
+  const extras = resources.filter((r) => has(r.key)).map((r) => r.label[0].toLowerCase() + r.label.slice(1));
+  return [
+    edits.length ? `<strong>Usa e edita:</strong> ${esc(edits.join(", "))}` : "",
+    views.length ? `<strong>Só vê:</strong> ${esc(views.join(", "))}` : "",
+    extras.length ? `<strong>Pode:</strong> ${esc(extras.join(", "))}` : "",
+  ].filter(Boolean).join("<br>");
+}
+
+/** Lista de seções e recursos com o nível de acesso de cada um. */
+function accessMatrix({ sections, resources }, permissions) {
+  const has = (key) => permissions.includes(key);
+  const level = (s) => [...s.levels].reverse().find(([l]) => has(`${s.key}.${l}`))?.[0] || "";
+  return `
+    <div class="access">
+      <h3>Seções</h3>
+      ${sections.map((s) => `
+        <label class="access-row"><span class="grow"><strong>${esc(s.label)}</strong><small>${esc(s.hint)}</small></span>
+          <select data-section="${s.key}"><option value="">Sem acesso</option>${s.levels.map(([l, name]) => `<option value="${l}" ${level(s) === l ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>`).join("")}
+      <h3>Recursos</h3>
+      ${resources.map((r) => `
+        <label class="access-row"><span class="grow"><strong>${esc(r.label)}</strong><small>${esc(r.hint)}</small></span>
+          <span class="switch"><input type="checkbox" data-resource="${r.key}" ${has(r.key) ? "checked" : ""}><span></span></span></label>`).join("")}
+    </div>`;
+}
+function bindMatrix(box) {
+  const mark = (select) => select.classList.toggle("none", !select.value);
+  $$("[data-section]", box).forEach((s) => {
+    mark(s);
+    s.onchange = () => mark(s);
+  });
+}
+const readMatrix = (box) => [
+  ...$$("[data-section]", box).filter((s) => s.value).map((s) => `${s.dataset.section}.${s.value}`),
+  ...$$("[data-resource]", box).filter((c) => c.checked).map((c) => c.dataset.resource),
+];
+
+async function renderUsers(view) {
+  const [users, catalog] = await Promise.all([api("/admins"), api("/roles")]);
+  const refresh = () => view.isConnected && renderUsers(view);
+  const onUsers = usersTab === "usuarios";
+  const userRow = (u) => `
+    <div class="list-item user-item ${u.active ? "" : "off"}">
+      <div class="avatar">${esc(u.name.charAt(0).toUpperCase())}</div>
+      <div class="grow"><div class="title">${esc(u.name)}${u.id === state.admin.id ? ' <span class="badge brand">você</span>' : ""}${u.active ? "" : ' <span class="badge">desativado</span>'}</div>
+        <div class="small muted">${esc(u.email)}</div>
+        <div class="user-tags"><span class="badge ${u.isAdmin ? "brand" : u.role ? "" : "warn"}">${esc(u.role?.name || "Sem cargo")}</span>${u.custom ? '<span class="badge" title="As permissões deste usuário foram definidas só para ele">acesso próprio</span>' : ""}</div></div>
+      <button class="btn secondary sm" data-user="${u.id}">${icon("edit")}Editar</button>
+    </div>`;
+  const roleRow = (r) => `
+    <div class="list-item role-item">
+      <div class="avatar">${icon("shield")}</div>
+      <div class="grow"><div class="title">${esc(r.name)}</div>
+        ${r.description ? `<div class="small muted">${esc(r.description)}</div>` : ""}
+        ${r.system ? "" : `<div class="small access-sum">${accessSummary(catalog, r.permissions)}</div>`}</div>
+      <span class="small muted">${plural(r.users, "usuário", "usuários")}</span>
+      ${r.system ? "" : `<button class="btn secondary sm" data-role="${r.id}">${icon("edit")}Editar</button>`}
+    </div>`;
   view.innerHTML = `
-    <div class="grid-2" style="align-items:start;gap:20px">
-      <section class="card">
-        <div class="card-pad" style="padding-bottom:6px"><h2 style="font-size:16px">Administradores (${admins.length})</h2></div>
-        <div class="list">${admins.map((a) => `
-          <div class="list-item">
-            <div class="avatar">${esc(a.name.charAt(0).toUpperCase())}</div>
-            <div class="grow"><div class="title">${esc(a.name)}${a.id === state.admin.id ? ' <span class="badge brand">você</span>' : ""}</div><div class="small muted">${esc(a.email)}</div></div>
-            ${a.id !== state.admin.id ? `<button class="btn ghost sm" data-del="${a.id}" data-name="${esc(a.name)}">${icon("trash")}</button>` : ""}
-          </div>`).join("")}</div>
-      </section>
+    <div class="toolbar">
+      <div class="tabs"><button data-utab="usuarios" class="${onUsers ? "active" : ""}">Usuários (${users.length})</button><button data-utab="cargos" class="${onUsers ? "" : "active"}">Cargos (${catalog.roles.length})</button></div>
+      <span class="spacer"></span>
+      <button class="btn" id="u-new">${icon("plus")}${onUsers ? "Novo usuário" : "Novo cargo"}</button>
+    </div>
+    <p class="muted small" style="margin:0 0 14px">${onUsers
+      ? "Cada pessoa entra com o próprio e-mail e senha. O cargo define o que ela vê e faz; se precisar, personalize o acesso de uma pessoa só."
+      : "Mudanças em um cargo valem na hora para todos os usuários dele. Só o Administrador gerencia usuários e cargos."}</p>
+    <section class="card"><div class="list">${onUsers ? users.map(userRow).join("") : catalog.roles.map(roleRow).join("")}</div></section>`;
+  $$("[data-utab]", view).forEach((b) => (b.onclick = () => {
+    usersTab = b.dataset.utab;
+    refresh();
+  }));
+  $("#u-new", view).onclick = () => (onUsers ? openUser(null, catalog, refresh) : openRole(null, catalog, refresh));
+  $$("[data-user]", view).forEach((b) => (b.onclick = () => openUser(users.find((u) => u.id === Number(b.dataset.user)), catalog, refresh)));
+  $$("[data-role]", view).forEach((b) => (b.onclick = () => openRole(catalog.roles.find((r) => r.id === Number(b.dataset.role)), catalog, refresh)));
+}
+
+function openUser(user, catalog, done) {
+  const self = user?.id === state.admin.id;
+  const m = openModal(`
+    <div class="modal-head"><h2>${user ? "Editar usuário" : "Novo usuário"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <form id="u-form">
+      <div class="modal-body">
+        <div class="field"><label for="u-name">Nome</label><input id="u-name" type="text" required value="${esc(user?.name || "")}" autocomplete="off"></div>
+        <div class="field"><label for="u-email">E-mail</label><input id="u-email" type="email" required value="${esc(user?.email || "")}" autocomplete="off"></div>
+        ${self ? "" : `<div class="field"><label for="u-pass">${user ? "Nova senha" : "Senha inicial"}</label><input id="u-pass" type="password" ${user ? "" : "required"} minlength="8" autocomplete="new-password">
+          <span class="hint">${user ? "Deixe em branco para manter a atual. Ao trocar, a pessoa precisa entrar de novo." : "Mínimo de 8 caracteres. A pessoa pode trocar depois em Notificações e conta."}</span></div>`}
+        <div class="field"><label for="u-role">Cargo</label>
+          <select id="u-role" required ${self ? "disabled" : ""}>${user?.role ? "" : '<option value="">Escolha o cargo</option>'}${catalog.roles.map((r) => `<option value="${r.id}" ${user?.role?.id === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
+          <span class="hint" id="u-role-hint"></span></div>
+        <div id="u-access">
+          <label class="check"><input type="checkbox" id="u-custom" ${user?.custom ? "checked" : ""}> Personalizar o acesso só deste usuário</label>
+          <div id="u-matrix"></div>
+        </div>
+        ${user && !self ? `<label class="access-row" style="margin-top:14px"><span class="grow"><strong>Acesso ativo</strong><small>Desligado, a pessoa não entra e para de receber notificações. O histórico dela continua.</small></span>
+          <span class="switch"><input type="checkbox" id="u-active" ${user.active ? "checked" : ""}><span></span></span></label>` : ""}
+      </div>
+      <div class="modal-foot">
+        ${user && !self ? `<button type="button" class="btn danger" id="u-del" style="margin-right:auto">${icon("trash")}Remover</button>` : ""}
+        <button type="button" class="btn secondary" data-close>Cancelar</button>
+        <button type="submit" class="btn">${user ? "Salvar" : "Criar usuário"}</button>
+      </div>
+    </form>`, { narrow: true });
+  const f = (s) => $(s, m.el);
+  const box = f("#u-matrix");
+  const role = () => catalog.roles.find((r) => r.id === Number(f("#u-role").value));
+  let draft = user?.custom ? user.permissions : null; // o que já foi personalizado não se perde ao trocar de cargo
+  const sync = () => {
+    const r = role();
+    const custom = Boolean(r) && !r.system && f("#u-custom").checked;
+    f("#u-access").hidden = !r || r.system;
+    f("#u-role-hint").innerHTML = !r ? "" : self ? "Você não pode mudar o próprio cargo." : r.system ? "Acesso total, incluindo usuários, cargos e chaves." : custom ? "O acesso abaixo vale no lugar do acesso do cargo." : accessSummary(catalog, r.permissions);
+    box.innerHTML = custom ? accessMatrix(catalog, draft || r.permissions) : "";
+    bindMatrix(box);
+  };
+  f("#u-role").onchange = () => {
+    if (box.innerHTML) draft = readMatrix(box);
+    sync();
+  };
+  f("#u-custom").onchange = () => {
+    if (box.innerHTML) draft = readMatrix(box);
+    sync();
+  };
+  sync();
+  f("#u-form").onsubmit = (e) => {
+    e.preventDefault();
+    withBusy(e.submitter, async () => {
+      const body = {
+        name: f("#u-name").value,
+        email: f("#u-email").value,
+        password: f("#u-pass")?.value || "",
+        role_id: Number(f("#u-role").value),
+        permissions: box.innerHTML ? readMatrix(box) : null,
+        active: f("#u-active")?.checked ?? true,
+      };
+      await api(user ? `/admins/${user.id}` : "/admins", { method: user ? "PUT" : "POST", body });
+      m.close();
+      toast(user ? "Usuário atualizado." : "Usuário criado.", "success");
+      if (self) return boot(); // o nome aparece no menu
+      done();
+    });
+  };
+  f("#u-del")?.addEventListener("click", async () => {
+    if (!(await confirmDialog({ title: "Remover usuário", message: `${user.name} perde o acesso, e o progresso no Match é apagado. As vagas e publicações continuam. Para guardar o histórico, prefira desativar.`, confirm: "Remover", danger: true }))) return;
+    withBusy(f("#u-del"), async () => {
+      await api(`/admins/${user.id}`, { method: "DELETE" });
+      m.close();
+      toast("Usuário removido.", "success");
+      done();
+    });
+  });
+}
+
+function openRole(role, catalog, done) {
+  const m = openModal(`
+    <div class="modal-head"><h2>${role ? "Editar cargo" : "Novo cargo"}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon("x")}</button></div>
+    <form id="r-form">
+      <div class="modal-body">
+        <div class="field"><label for="r-name">Nome do cargo</label><input id="r-name" type="text" required maxlength="60" value="${esc(role?.name || "")}" placeholder="ex.: Social media" autocomplete="off"></div>
+        <div class="field"><label for="r-desc">Descrição (opcional)</label><input id="r-desc" type="text" maxlength="200" value="${esc(role?.description || "")}" autocomplete="off"></div>
+        <div id="r-matrix">${accessMatrix(catalog, role?.permissions || [])}</div>
+      </div>
+      <div class="modal-foot">
+        ${role ? `<button type="button" class="btn danger" id="r-del" style="margin-right:auto" ${role.users ? 'disabled title="Mude o cargo dos usuários antes de excluir"' : ""}>${icon("trash")}Excluir</button>` : ""}
+        <button type="button" class="btn secondary" data-close>Cancelar</button>
+        <button type="submit" class="btn">${role ? "Salvar" : "Criar cargo"}</button>
+      </div>
+    </form>`, { narrow: true });
+  const f = (s) => $(s, m.el);
+  bindMatrix(m.el);
+  f("#r-form").onsubmit = (e) => {
+    e.preventDefault();
+    withBusy(e.submitter, async () => {
+      const body = { name: f("#r-name").value, description: f("#r-desc").value, permissions: readMatrix(f("#r-matrix")) };
+      await api(role ? `/roles/${role.id}` : "/roles", { method: role ? "PUT" : "POST", body });
+      m.close();
+      toast(role ? "Cargo atualizado." : "Cargo criado.", "success");
+      done();
+    });
+  };
+  f("#r-del")?.addEventListener("click", async () => {
+    if (!(await confirmDialog({ title: "Excluir cargo", message: `O cargo ${role.name} será excluído.`, confirm: "Excluir", danger: true }))) return;
+    withBusy(f("#r-del"), async () => {
+      await api(`/roles/${role.id}`, { method: "DELETE" });
+      m.close();
+      toast("Cargo excluído.", "success");
+      done();
+    });
+  });
+}
+
+// ------------------------------------------------------------------ notificações e conta
+/** Avisos que o acesso da pessoa permite receber. */
+const pushTopics = () => [
+  can("match.usar", "mascote.ver") && { key: "match_enabled", title: "Vagas novas no Match", hint: "Quando o Mascote traz vagas. Chegando várias juntas, vem um aviso só." },
+  can("painel.ver", "instagram.ver") && { key: "weekly_enabled", title: "Resumo semanal de seguidores", hint: "Toda segunda-feira às 8h (horário de MS): quanto cada página ganhou na semana." },
+].filter(Boolean);
+
+const INSTALL_STEPS = `
+  <ol class="steps">
+    <li>Abra este endereço no <strong>Safari</strong> e toque em <strong>Compartilhar</strong> <span class="step-ico">${icon("share")}</span></li>
+    <li>Escolha <strong>Adicionar à Tela de Início</strong>. Se aparecer a opção <strong>Abrir como App da Web</strong>, deixe ligada.</li>
+    <li>Abra a Central pelo <strong>ícone novo</strong>, entre com o seu acesso e volte a esta tela para ativar.</li>
+  </ol>
+  <p class="small muted" style="margin:10px 0 0">Precisa do iOS 16.4 ou mais novo. Se o ícone já estava na Tela de Início, apague e adicione de novo: o antigo não recebe notificações.</p>`;
+
+async function renderAccount(view) {
+  view.innerHTML = `
+    <div class="account">
+      <section class="card card-pad" id="push-box"><div class="muted">Carregando…</div></section>
       <section class="card card-pad">
-        <h2 style="font-size:16px;margin-bottom:4px">Novo administrador</h2>
-        <p class="muted small" style="margin:0 0 16px">Administradores têm acesso total ao painel.</p>
-        <form id="admin-form">
-          <div class="field"><label for="a-name">Nome</label><input id="a-name" name="name" type="text" required></div>
-          <div class="field"><label for="a-email">E-mail</label><input id="a-email" name="email" type="email" required autocomplete="off"></div>
-          <div class="field"><label for="a-pass">Senha inicial</label><input id="a-pass" name="password" type="password" required minlength="8" autocomplete="new-password"><span class="hint">Mínimo de 8 caracteres. Peça para a pessoa trocar no primeiro acesso.</span></div>
-          <button class="btn" type="submit">${icon("plus")}Adicionar</button>
+        <div class="section-title"><h2>Minha conta</h2></div>
+        <div class="account-who"><div class="avatar">${esc(state.admin.name.charAt(0).toUpperCase())}</div>
+          <div class="grow"><strong>${esc(state.admin.name)}</strong><span class="small muted">${esc(state.admin.email)}</span></div>
+          <span class="badge ${state.admin.isAdmin ? "brand" : ""}">${esc(state.admin.role?.name || "Sem cargo")}</span></div>
+        <form id="pass-form">
+          <h3>Trocar senha</h3>
+          <input type="text" class="hidden" autocomplete="username" value="${esc(state.admin.email)}" tabindex="-1" aria-hidden="true">
+          <div class="field"><label for="p-current">Senha atual</label><input id="p-current" type="password" required autocomplete="current-password"></div>
+          <div class="field"><label for="p-new">Nova senha</label><input id="p-new" type="password" required minlength="8" autocomplete="new-password"><span class="hint">Mínimo de 8 caracteres.</span></div>
+          <button class="btn secondary" type="submit">Trocar senha</button>
         </form>
       </section>
     </div>`;
-  $("#admin-form", view).onsubmit = (e) => {
+  $("#pass-form", view).onsubmit = (e) => {
     e.preventDefault();
     withBusy(e.submitter, async () => {
-      await api("/admins", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
-      toast("Administrador adicionado.", "success");
-      renderAdmins(view);
+      await api("/me/password", { method: "PUT", body: { current: $("#p-current", view).value, password: $("#p-new", view).value } });
+      e.target.reset();
+      toast("Senha alterada.", "success");
     });
   };
-  $$("[data-del]", view).forEach((b) => (b.onclick = async () => {
-    if (!(await confirmDialog({ title: "Remover administrador", message: `${b.dataset.name} perderá o acesso ao painel.`, confirm: "Remover", danger: true }))) return;
-    withBusy(b, async () => {
-      await api(`/admins/${b.dataset.del}`, { method: "DELETE" });
-      toast("Administrador removido.", "success");
-      renderAdmins(view);
-    });
-  }));
+  await renderPushBox($("#push-box", view));
 }
+
+async function renderPushBox(box) {
+  const [device, { devices }] = await Promise.all([pushState(), api("/push")]);
+  if (!box.isConnected) return;
+  const refresh = () => renderPushBox(box).catch((err) => toast(err.message, "error"));
+  const topics = pushTopics();
+  const mine = devices.find((d) => d.endpoint === device.endpoint);
+  const others = devices.filter((d) => d !== mine);
+  const on = device.status === "on" && mine;
+  const body = !topics.length
+    ? `<p class="muted" style="margin:0">Os avisos são de vagas novas e de seguidores, e o seu acesso não inclui essas seções.</p>`
+    : on
+    ? `<div class="push-on">${icon("checkCircle")}<span><strong>Ativas neste aparelho</strong><small>${esc(mine.device)}</small></span></div>
+       ${mine.last_error ? `<div class="notice warn">O último aviso não foi aceito. ${esc(mine.last_error)}</div>` : ""}
+       ${topics.map((t) => `<label class="access-row"><span class="grow"><strong>${t.title}</strong><small>${t.hint}</small></span>
+         <span class="switch"><input type="checkbox" data-topic="${t.key}" ${mine[t.key] ? "checked" : ""}><span></span></span></label>`).join("")}
+       <div class="row" style="margin-top:16px"><button class="btn secondary sm" data-test="">${icon("bell")}Enviar teste</button>
+         ${topics.some((t) => t.key === "weekly_enabled") ? `<button class="btn secondary sm" data-test="weekly">Enviar o resumo agora</button>` : ""}
+         <button class="btn ghost sm" id="push-off">Desativar</button></div>`
+    : device.status === "install"
+    ? `<p style="margin:0 0 12px">No iPhone, as notificações funcionam com a Central na Tela de Início:</p>${INSTALL_STEPS}`
+    : device.status === "denied"
+    ? `<div class="notice warn" style="margin:0">As notificações estão bloqueadas neste aparelho. ${isStandalone() ? "Libere em <strong>Ajustes → Notificações → TEDSP</strong>" : "Libere nas permissões deste site, no navegador,"} e volte aqui.</div>`
+    : device.status === "old"
+    ? `<div class="notice warn" style="margin:0">Este iPhone precisa do iOS 16.4 ou mais novo para receber notificações. Atualize em Ajustes → Geral → Atualização de Software.</div>`
+    : device.status === "unsupported"
+    ? `<p class="muted" style="margin:0">Este navegador não recebe notificações. Use o Chrome, o Edge, o Firefox ou o Safari atualizado, em um endereço https.</p>`
+    : `<p style="margin:0 0 14px">Receba um aviso neste aparelho, mesmo com a Central fechada:</p>
+       <ul class="push-list">${topics.map((t) => `<li>${icon("check")}<span><strong>${t.title}</strong><small>${t.hint}</small></span></li>`).join("")}</ul>
+       <button class="btn" id="push-go">${icon("bell")}Ativar notificações</button>`;
+  box.innerHTML = `
+    <div class="section-title"><h2>Notificações</h2></div>${body}
+    ${others.length ? `<h3 style="margin-top:22px">Outros aparelhos</h3>${others.map((d) => `
+      <div class="access-row"><span class="grow"><strong>${esc(d.device || "Aparelho")}</strong><small>Desde ${esc(fmtDate(d.created_at))}</small></span>
+        <button class="btn ghost sm" data-drop="${d.id}">Remover</button></div>`).join("")}` : ""}`;
+  $("#push-go", box)?.addEventListener("click", (e) =>
+    withBusy(e.currentTarget, async () => {
+      await enablePush(api).finally(refresh);
+      toast("Notificações ativadas neste aparelho.", "success");
+    }, "Ativando…"));
+  $("#push-off", box)?.addEventListener("click", (e) =>
+    withBusy(e.currentTarget, async () => {
+      await disablePush(api);
+      refresh();
+    }));
+  $$("[data-topic]", box).forEach((c) => (c.onchange = async () => {
+    c.disabled = true;
+    try {
+      await api("/push/subscriptions", { method: "PUT", body: { endpoint: device.endpoint, [c.dataset.topic]: c.checked } });
+    } catch (err) {
+      c.checked = !c.checked;
+      toast(err.message, "error");
+    }
+    c.disabled = false;
+  }));
+  $$("[data-test]", box).forEach((b) => (b.onclick = () =>
+    withBusy(b, async () => {
+      await api("/push/test", { method: "POST", body: { endpoint: device.endpoint, type: b.dataset.test } }).catch((err) => {
+        if (err.status === 502) refresh();
+        throw err;
+      });
+      toast("Enviado. Deve aparecer em alguns segundos.", "success");
+    })));
+  $$("[data-drop]", box).forEach((b) => (b.onclick = () =>
+    withBusy(b, async () => {
+      await api("/push/subscriptions", { method: "DELETE", body: { id: Number(b.dataset.drop) } });
+      refresh();
+    })));
+}
+
+// Aviso recebido com a tela aberta, ou tocado pela pessoa
+navigator.serviceWorker?.addEventListener("message", ({ data }) => {
+  if (!state.admin) return;
+  if (data?.type === "push") return refreshOpenScreen();
+  if (data?.type !== "open") return;
+  // Não descarta um texto em edição por causa do aviso
+  if ($("#modal-root").children.length) return toast("Termine ou feche esta janela para abrir o aviso.");
+  if (location.hash === data.hash) refreshOpenScreen();
+  else location.hash = data.hash;
+});
+/** Contadores e vagas novas do Match, sem recarregar a tela. */
+function refreshOpenScreen() {
+  if (!state.admin || document.hidden) return;
+  refreshReviewBadge();
+  $("#view")?._refresh?.();
+}
+// O sistema aberto pela Tela de Início volta de onde parou, sem recarregar
+document.addEventListener("visibilitychange", refreshOpenScreen);
 
 boot();

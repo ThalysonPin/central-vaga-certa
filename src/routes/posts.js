@@ -5,6 +5,7 @@ import { triggerScheduler, finalText } from "../scheduler.js";
 import { IG_FORMATS, igCaption } from "../services/igpublish.js";
 import { suggestDestinations } from "../automation.js";
 import { attachTags, parseTagNames } from "../tags.js";
+import { recordReview } from "../match.js";
 
 const router = Router();
 
@@ -105,6 +106,8 @@ router.post("/posts", (req, res) => {
   // Post pronto da Lomadee: publicar já é a aprovação dele. No Match, "approve" aprova e publica de uma vez;
   // os destinos foram escolhidos ali, então a vaga não entra também na fila automática do Instagram.
   const approving = job.status === "review" && (job.kind === "offer" || body.approve === true);
+  // Com mais de uma pessoa no Match, a vaga pode já ter sido decidida: publicar de novo a repetiria nos grupos
+  if (body.approve === true && job.status !== "review") return res.status(409).json({ error: "Outra pessoa já revisou esta vaga.", reviewed: true });
   if (job.status === "review" && !approving) {
     return res.status(409).json({ error: "Esta vaga ainda não foi revisada. Aprove-a antes de publicar." });
   }
@@ -143,6 +146,7 @@ router.post("/posts", (req, res) => {
       .run(job.id, job.title, text, image, sendImage ? 1 : 0, schedule.iso, req.admin.id, job.kind, cleanCaption(body.ig_caption));
     insertTargets(info.lastInsertRowid, groups, ig);
     if (approving) db.prepare("UPDATE jobs SET status = 'active', updated_at = ? WHERE id = ?").run(nowIso(), job.id);
+    if (approving && body.approve === true) recordReview(job, req.admin.id, "published");
     if (body.save_text_to_job && text !== job.text) {
       db.prepare("UPDATE jobs SET text = ?, updated_at = ? WHERE id = ?").run(text, nowIso(), job.id);
     }

@@ -52,7 +52,7 @@ function shade(hex, amount) {
 }
 
 /** Renderiza a arte da vaga ou do post (PNG 1080x1350) a partir do conteúdo extraído pela IA. */
-export async function renderCard(card, { brandName = "Central Vaga Certa", brandColor = "#1f4fd8" } = {}) {
+export async function renderCard(card, { brandName = "Central TEDSP", brandColor = "#1f4fd8" } = {}) {
   const c1 = shade(brandColor, -0.15);
   const c2 = shade(brandColor, -0.55);
   const accent = "#facc15";

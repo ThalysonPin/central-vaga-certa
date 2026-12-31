@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, nowIso } from "../db.js";
 import { hashPassword, verifyPassword } from "../auth.js";
-import { validateAdmin } from "./auth.js";
+import { can } from "../permissions.js";
 import { SETTINGS, publicSettings, setSetting } from "../settings.js";
 import { testOpenRouter } from "../services/ai.js";
 import { modelOptions } from "../services/openrouter.js";
@@ -31,37 +31,8 @@ router.put("/me/password", (req, res) => {
   res.json({ ok: true });
 });
 
-// --- Administradores -------------------------------------------------------
-router.get("/admins", (req, res) => {
-  res.json(db.prepare("SELECT id, name, email, created_at FROM admins ORDER BY name").all());
-});
-
-router.post("/admins", (req, res) => {
-  const error = validateAdmin(req.body || {});
-  if (error) return res.status(400).json({ error });
-  const { name, email, password } = req.body;
-  try {
-    db.prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)").run(
-      name.trim(),
-      email.trim(),
-      hashPassword(password)
-    );
-  } catch (err) {
-    if (String(err.message).includes("UNIQUE")) return res.status(409).json({ error: "Já existe um administrador com este e-mail." });
-    throw err;
-  }
-  res.status(201).json({ ok: true });
-});
-
-router.delete("/admins/:id", (req, res) => {
-  if (Number(req.params.id) === req.admin.id) return res.status(400).json({ error: "Você não pode remover a si mesmo." });
-  const info = db.prepare("DELETE FROM admins WHERE id = ?").run(req.params.id);
-  if (!info.changes) return res.status(404).json({ error: "Administrador não encontrado." });
-  res.json({ ok: true });
-});
-
 // --- Configurações ---------------------------------------------------------
-router.get("/settings", (req, res) => res.json(publicSettings()));
+router.get("/settings", (req, res) => res.json(publicSettings({ full: can(req.admin, "configuracoes.editar") })));
 
 router.put("/settings", (req, res) => {
   const body = req.body || {};
@@ -124,7 +95,8 @@ router.get("/evolution/status", async (req, res) => {
     const { state } = await connectionState();
     res.json({ ok: state === "open", state });
   } catch (err) {
-    res.json({ ok: false, state: "erro", error: err.message });
+    // A mensagem pode citar o endereço da Evolution: só para quem cuida da conexão
+    res.json({ ok: false, state: "erro", ...(can(req.admin, "configuracoes.editar") ? { error: err.message } : {}) });
   }
 });
 
@@ -158,7 +130,7 @@ router.put("/groups/:jid", (req, res) => {
 router.post("/groups/:jid/test", async (req, res) => {
   const group = db.prepare("SELECT * FROM wa_groups WHERE jid = ?").get(req.params.jid);
   if (!group) return res.status(404).json({ error: "Grupo não encontrado." });
-  await sendText(group.jid, "✅ Teste de conexão da *Central Vaga Certa*. Pode ignorar esta mensagem.");
+  await sendText(group.jid, "✅ Teste de conexão da *Central TEDSP*. Pode ignorar esta mensagem.");
   res.json({ ok: true });
 });
 
@@ -176,7 +148,7 @@ router.get("/dashboard", (req, res) => {
       "SELECT COUNT(*) AS n FROM post_targets WHERE channel = 'instagram' AND status = 'sent' AND sent_at >= ?",
       since
     ),
-    aiCostMonth: db
+    aiCostMonth: !can(req.admin, "custos.ver") ? null : db
       .prepare("SELECT COALESCE(SUM(cost_usd), 0) AS n FROM ai_usage WHERE created_at >= ?")
       .get(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()).n,
     scheduled: one("SELECT COUNT(*) AS n FROM posts WHERE status IN ('scheduled','sending')"),

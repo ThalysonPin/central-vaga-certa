@@ -1,6 +1,6 @@
 // Popula um banco NOVO com dados fictícios para demonstração e capturas de tela.
 // Uso: DATA_DIR=./demo-data node scripts/demo-seed.js && DATA_DIR=./demo-data npm start
-// Login da demo: demo@centralvagacerta.local / demo12345
+// Login da demo: demo@centraltedsp.local / demo12345
 
 import fs from "node:fs";
 import path from "node:path";
@@ -21,14 +21,11 @@ if (db.prepare("SELECT COUNT(*) AS n FROM admins").get().n > 0) {
 const now = Date.now();
 const iso = (hours) => new Date(now + hours * 3600_000).toISOString();
 
-const adminId = db
-  .prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)")
-  .run("Admin Demo", "demo@centralvagacerta.local", hashPassword("demo12345")).lastInsertRowid;
-const admin2Id = db.prepare("INSERT INTO admins (name, email, password_hash) VALUES (?, ?, ?)").run(
-  "Equipe de Conteúdo",
-  "conteudo@centralvagacerta.local",
-  hashPassword("demo12345")
-).lastInsertRowid;
+const addUser = db
+  .prepare("INSERT INTO admins (name, email, password_hash, role_id) VALUES (?, ?, ?, (SELECT id FROM roles WHERE name = ?))");
+const adminId = addUser.run("Admin Demo", "demo@centraltedsp.local", hashPassword("demo12345"), "Administrador").lastInsertRowid;
+const admin2Id = addUser.run("Equipe de Conteúdo", "conteudo@centraltedsp.local", hashPassword("demo12345"), "Editor").lastInsertRowid;
+addUser.run("Revisora Demo", "match@centraltedsp.local", hashPassword("demo12345"), "Revisor do Match");
 
 setSetting("evolution_url", process.env.DEMO_EVOLUTION_URL || "http://localhost:8099");
 setSetting("evolution_api_key", "demo-key");
@@ -301,6 +298,30 @@ for (let d = 20; d >= 0; d--) {
   }
 }
 
+// Match: vagas do Mascote para revisar e o progresso dos últimos dias
+const addCityTag = db.prepare("INSERT INTO tags (name) VALUES (?) ON CONFLICT DO NOTHING");
+for (const [i, [title, company, location, salary, color]] of [
+  ["Auxiliar de Cozinha", "Restaurante Sabor da Praça", "Centro", "R$ 1.850,00", "#0f766e"],
+  ["Atendente de Farmácia", "Farmácia Exemplo", "Jardim América", "", "#1d4ed8"],
+  ["Estoquista", "Mercado Bom Preço", "Região Sul", "R$ 1.980,00", "#9a3412"],
+  ["Técnico(a) de Enfermagem", "Clínica Bem Viver", "Centro", "R$ 2.900,00", "#7c3aed"],
+  ["Motorista Entregador", "LogMax Distribuição", "Distrito Industrial", "", "#b91c1c"],
+  ["Caixa de Loja", "Casa & Conforto", "Shopping Central", "R$ 1.900,00", "#334155"],
+].entries()) {
+  const id = await job({
+    title, company, location, status: "review", source: "mascote", createdH: -6 + i, updatedH: -6 + i,
+    text: text(title, [`🏢 *Empresa:* ${company}`, `📍 *Local:* ${location}`, ...(salary ? [`💰 *Salário:* ${salary}`] : []), "", "📋 *Requisitos:*", "• Ensino médio completo", "• Disponibilidade de horário"]),
+    card: { headline: title, company, location, salary, highlights: ["Ensino médio completo", "Vale-transporte"], cta: "Envie seu currículo!" }, color,
+  });
+  addCityTag.run(location);
+  db.prepare("INSERT INTO job_tags (job_id, tag_id) SELECT ?, id FROM tags WHERE name = ?").run(id, location);
+  db.prepare("INSERT INTO mascote_items (key, job_id, status, title, payload, received_at) VALUES (?, ?, 'imported', ?, '{}', ?)").run(`demo-${id}`, id, title, iso(-6 + i));
+}
+const addReview = db.prepare("INSERT INTO match_reviews (job_id, admin_id, action, created_at) VALUES (?, ?, ?, ?)");
+for (const [day, n] of [8, 12, 6, 14, 9, 11].entries()) {
+  for (let i = 0; i < n; i++) addReview.run(1_000_000 + day * 100 + i, adminId, i % 3 ? "published" : "archived", iso(-24 * (6 - day)));
+}
+
 console.log(`Demo pronta em ${path.resolve(DATA_DIR)}`);
-console.log("Login: demo@centralvagacerta.local / demo12345");
+console.log("Login: demo@centraltedsp.local / demo12345 (os outros usuários da demo têm a mesma senha)");
 fs.writeFileSync(path.join(DATA_DIR, "DEMO.txt"), "Banco de demonstração com dados fictícios.\n");

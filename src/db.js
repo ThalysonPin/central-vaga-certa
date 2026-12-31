@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import path from "node:path";
 import { DATA_DIR } from "./config.js";
+import { STARTER_ROLES } from "./permissions.js";
 
 export const db = new Database(path.join(DATA_DIR, "central-vaga-certa.db"));
 db.pragma("journal_mode = WAL");
@@ -112,6 +113,7 @@ CREATE INDEX IF NOT EXISTS idx_ig_media_source ON ig_media(source_id, created_at
 function addColumn(table, column, definition) {
   const exists = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
   if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  return !exists;
 }
 addColumn("jobs", "source", "TEXT NOT NULL DEFAULT 'manual'"); // manual | instagram
 addColumn("jobs", "source_username", "TEXT");
@@ -319,6 +321,58 @@ CREATE TABLE IF NOT EXISTS ig_metrics_state (
   checked_at TEXT,
   error TEXT
 );
+`);
+
+// Cargos: o que cada pessoa pode ver e fazer (as permissões estão em permissions.js). O cargo de sistema tem acesso total.
+db.exec(`
+CREATE TABLE IF NOT EXISTS roles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  description TEXT NOT NULL DEFAULT '',
+  permissions TEXT NOT NULL DEFAULT '[]',         -- lista JSON
+  system INTEGER NOT NULL DEFAULT 0,              -- 1 = Administrador: acesso total, não pode ser alterado nem excluído
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+`);
+if (!db.prepare("SELECT 1 FROM roles WHERE system = 1").get()) {
+  const add = db.prepare("INSERT INTO roles (name, description, permissions, system) VALUES (?, ?, ?, ?)");
+  db.transaction(() => {
+    add.run("Administrador", "Acesso total, incluindo usuários, cargos e chaves.", "[]", 1);
+    for (const r of STARTER_ROLES) add.run(r.name, r.description, JSON.stringify(r.permissions), 0);
+  })();
+}
+// Quem já tinha acesso antes dos cargos era administrador. Só vale na criação da coluna: depois disso,
+// um usuário sem cargo fica sem acesso em vez de virar administrador.
+if (addColumn("admins", "role_id", "INTEGER REFERENCES roles(id)")) {
+  db.prepare("UPDATE admins SET role_id = (SELECT id FROM roles WHERE system = 1)").run();
+}
+addColumn("admins", "permissions", "TEXT"); // acesso próprio do usuário (lista JSON); vazio = o do cargo
+addColumn("admins", "active", "INTEGER NOT NULL DEFAULT 1");
+addColumn("admins", "match_goal", "INTEGER NOT NULL DEFAULT 10"); // meta diária no Match
+
+db.exec(`
+-- Aparelhos que recebem notificações (Web Push)
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  device TEXT NOT NULL DEFAULT '',
+  match_enabled INTEGER NOT NULL DEFAULT 1,       -- vagas novas do Mascote para o Match
+  weekly_enabled INTEGER NOT NULL DEFAULT 1,      -- resumo semanal de seguidores
+  last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Revisões feitas no Match: uma por vaga. Alimentam a meta do dia, a sequência e o nível de cada pessoa.
+CREATE TABLE IF NOT EXISTS match_reviews (
+  job_id INTEGER PRIMARY KEY,                     -- sem chave estrangeira: excluir a vaga não apaga a contagem
+  admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,                           -- published | archived
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_match_reviews_admin ON match_reviews(admin_id, created_at);
 `);
 
 export const nowIso = () => new Date().toISOString();

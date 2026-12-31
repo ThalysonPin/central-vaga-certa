@@ -6,6 +6,7 @@ import { PORT, PUBLIC_DIR, UPLOAD_DIR, APP_NAME } from "./config.js";
 import { getSetting, setSetting, SETTINGS } from "./settings.js";
 import { db } from "./db.js";
 import { requireAuth, cleanupSessions } from "./auth.js";
+import { authorize } from "./access.js";
 import { imagePath } from "./services/images.js";
 import { startScheduler } from "./scheduler.js";
 import authRoutes from "./routes/auth.js";
@@ -16,6 +17,9 @@ import instagramRoutes from "./routes/instagram.js";
 import costRoutes from "./routes/costs.js";
 import offerRoutes from "./routes/offers.js";
 import templateRoutes from "./routes/templates.js";
+import userRoutes from "./routes/users.js";
+import pushRoutes from "./routes/push.js";
+import matchRoutes from "./routes/match.js";
 import mascoteRoutes, { inbound as mascoteInbound } from "./routes/mascote.js";
 import { startImporter } from "./importer.js";
 import { startWatchdog } from "./watchdog.js";
@@ -23,6 +27,7 @@ import { startReadyPosts } from "./lomadee.js";
 import { startAutoText } from "./autotext.js";
 import { startGroupSync } from "./groups.js";
 import { startMetrics } from "./metrics.js";
+import { startNotifications } from "./notifications.js";
 import { repairInstagramImages } from "./mascote.js";
 import { mediaPath, cleanupMedia } from "./services/igpublish.js";
 
@@ -51,7 +56,7 @@ function rememberPublicUrl(req, res, next) {
 
 // Entrada das vagas captadas pelo n8n (sem login; protegida pelo token do Mascote)
 app.use("/api", mascoteInbound);
-app.use("/api", requireAuth, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, instagramRoutes, costRoutes, offerRoutes, templateRoutes, mascoteRoutes);
+app.use("/api", requireAuth, authorize, rememberPublicUrl, jobRoutes, postRoutes, systemRoutes, userRoutes, instagramRoutes, costRoutes, offerRoutes, templateRoutes, mascoteRoutes, matchRoutes, pushRoutes);
 
 // Mídias preparadas para o Instagram: públicas (a Meta não faz login), com nomes aleatórios
 // impossíveis de adivinhar e apagadas depois de 3 dias.
@@ -112,5 +117,6 @@ app.listen(PORT, () => {
   startAutoText();
   startGroupSync();
   startMetrics();
+  startNotifications();
   setTimeout(() => repairInstagramImages().catch((err) => console.error("[mascote]", err)), 60_000);
 });

@@ -1,6 +1,9 @@
-# Publicação da Central Vaga Certa
+# Publicação da Central TEDSP
 
-Exemplo de produção: https://central-vagacerta.tedsptech.com
+Exemplo de produção: https://central.tedsptech.com
+
+> O sistema já se chamou *Central Vaga Certa*. O repositório, o serviço, o volume `central-vaga-certa-data` e o arquivo
+> `central-vaga-certa.db` mantêm o nome antigo de propósito: renomear o volume ou o arquivo faria o sistema abrir com um banco vazio.
 
 ## Build no Coolify
 
@@ -41,6 +44,23 @@ enxerga serviços Swarm. A rota é feita por um gateway nginx:
 
 Para mudar o nginx: crie uma config Swarm nova (configs são imutáveis) e troque com
 `docker service update --config-rm <config-antiga> --config-add source=<config-nova>,target=/etc/nginx/nginx.conf,mode=0444 <serviço-gateway>`.
+
+### Trocar ou somar um domínio
+
+Adicione um segundo router ao gateway, sem alterar o que já existe. Os dois endereços funcionam ao mesmo tempo:
+
+```bash
+docker service update \
+  --label-add 'traefik.http.routers.<router-novo>.rule=Host(`novo-dominio`)' \
+  --label-add traefik.http.routers.<router-novo>.entrypoints=websecure \
+  --label-add traefik.http.routers.<router-novo>.tls.certresolver=letsencryptresolver \
+  --label-add traefik.http.routers.<router-novo>.service=<serviço-traefik> \
+  <serviço-gateway>
+```
+
+Depois, no painel, troque o **Endereço público do sistema** (tela *Instagram*) e use **Testar**. Atualize também a URL
+usada pelo n8n (`/api/inbound/mascote`). As notificações e o ícone no celular valem por endereço: cada pessoa precisa
+adicionar o site novo à Tela de Início e ativar de novo. Só remova o endereço antigo quando nada mais o usar.
 
 ## DNS
 

@@ -19,12 +19,12 @@ export const SETTINGS = {
   openrouter_svg_model: { env: null, secret: false, default: "" }, // arte em SVG (vazio = o mesmo dos textos)
   openrouter_image_model: { env: null, secret: false, default: "google/gemini-2.5-flash-image" },
   image_provider: { env: "IMAGE_PROVIDER", secret: false, default: "card" }, // card | openai (ilustração com IA, em qualquer provedor)
-  brand_name: { env: null, secret: false, default: "Central Vaga Certa" },
+  brand_name: { env: null, secret: false, default: "Central TEDSP" },
   brand_color: { env: null, secret: false, default: "#1f4fd8" },
   message_footer: {
     env: null,
     secret: false,
-    default: "📢 *Central Vaga Certa* — compartilhe com quem está procurando emprego!",
+    default: "📢 *Central TEDSP* — compartilhe com quem está procurando emprego!",
   },
   append_footer: { env: null, secret: false, default: "1" },
   // Importação do feed do Instagram (Business Discovery da Graph API)
@@ -85,6 +85,14 @@ const getStmt = db.prepare("SELECT value FROM settings WHERE key = ?");
 
 // Troca de branding: a cor padrão antiga (verde) vira o novo azul; cores personalizadas são mantidas.
 db.prepare("UPDATE settings SET value = '#1f4fd8' WHERE key = 'brand_color' AND lower(value) = '#0f766e'").run();
+// Troca de nome do sistema: atualiza, uma vez só, o nome e os rodapés que já estavam salvos no painel.
+db.transaction(() => {
+  if (!db.prepare("INSERT OR IGNORE INTO monitor_state (key, value) VALUES ('renamed_tedsp', '1')").run().changes) return;
+  db.prepare(
+    `UPDATE settings SET value = replace(value, 'Central Vaga Certa', 'Central TEDSP')
+     WHERE key IN ('brand_name', 'offer_brand_name', 'message_footer', 'ig_footer', 'offer_footer')`
+  ).run();
+})();
 const setStmt = db.prepare(
   "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
 );
@@ -117,14 +125,21 @@ function mask(value) {
   return `${value.slice(0, 4)}••••${value.slice(-4)}`;
 }
 
-/** Visão segura das configurações para o painel (segredos mascarados). */
-export function publicSettings() {
+// O que as telas usam para montar textos e prévias. O resto (conexões, contas, telefone) é só de quem configura.
+const SHARED_SETTINGS = new Set([
+  "ai_provider", "image_provider", "brand_name", "brand_color", "message_footer", "append_footer", "ig_footer", "ig_append_footer",
+  "reel_seconds", "offer_footer", "offer_append_footer", "offer_image", "offer_brand_name", "shopee_track_groups",
+  "lomadee_track_groups", "lomadee_keywords", "lomadee_min_discount", "lomadee_max_price", "lomadee_auto", "usd_brl",
+]);
+
+/** Visão segura das configurações para o painel (segredos mascarados). full: false esconde os dados de conexão. */
+export function publicSettings({ full = true } = {}) {
   const out = {};
   for (const [key, def] of Object.entries(SETTINGS)) {
     const value = getSetting(key);
     const fromEnv = Boolean(def.env && process.env[def.env]);
     out[key] = {
-      value: def.secret ? mask(value) : value,
+      value: !full && !SHARED_SETTINGS.has(key) ? "" : def.secret ? mask(value) : value,
       isSet: Boolean(value),
       secret: def.secret,
       fromEnv,
